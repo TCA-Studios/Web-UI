@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TCA-UI Editor</title>
+<link rel="stylesheet" href="css/editor.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">TCA-UI <span>Editor</span></div>
+  <div class="screen-picker" id="screenPicker">
+    <label class="muted" id="screenLabel" for="screenSelect">Screen</label>
+    <select id="screenSelect"></select>
+    <button id="screenAdd" title="Neu anlegen">+ Neu</button>
+    <button id="screenDuplicate" title="Duplizieren">Duplizieren</button>
+    <button id="screenDelete" class="danger-text" title="Löschen">Löschen</button>
+  </div>
+  <nav class="tabs">
+    <button data-tab="editor" class="active" title="Layer-GUIs (Screen)">GUI</button>
+    <button data-tab="dialog" title="Dialoge von Minecraft (Dialog)">Dialog</button>
+    <button data-tab="cursor" title="Cursor-UIs (CursorScreen)">Cursor-UI</button>
+    <button data-tab="designer" title="Eigene Texturen und Button-Blueprints">Designs</button>
+    <button data-tab="code">Code</button>
+  </nav>
+  <div class="actions">
+    <button id="undoBtn" title="Rückgängig (Strg+Z)">↶</button>
+    <button id="redoBtn" title="Wiederholen (Strg+Y)">↷</button>
+    <button id="packsBtn" class="primary">Texture Packs</button>
+    <button id="projectNew">Neues Projekt</button>
+    <button id="projectOpen">Öffnen</button>
+    <button id="projectSave">Speichern</button>
+  </div>
+</header>
+
+<main>
+  <section id="tab-editor" class="tab active">
+    <aside class="side left">
+      <div class="panel grow">
+        <div class="panel-head">
+          <h2>Struktur</h2>
+          <div class="mini-actions">
+            <button id="addLayer" title="Layer hinzufügen">+ Layer</button>
+            <button id="addSlot" title="Slot im ausgewählten Layer">+ Slot</button>
+            <button id="addText" title="Text im ausgewählten Layer">+ Text</button>
+            <button id="addPart" title="Teil (Textur an eigener Position) im ausgewählten Layer">+ Teil</button>
+          </div>
+        </div>
+        <div id="tree" class="tree"></div>
+        <div class="panel-head sub">
+          <h2>Custom Items</h2>
+          <div class="mini-actions"><button id="addItem">+ Item</button></div>
+        </div>
+        <div id="itemList" class="tree items"></div>
+      </div>
+      <div id="editorLibrarySlot" class="library-slot">
+      <div id="libraryPanel" class="panel library">
+        <div class="panel-head">
+          <h2>Texturen</h2>
+          <span id="libraryCount" class="muted small"></span>
+        </div>
+        <div class="library-filter">
+          <input id="librarySearch" type="search" placeholder="Suchen, z. B. shop: oder button">
+          <select id="librarySource"></select>
+        </div>
+        <div id="libraryGrid" class="library-grid"></div>
+        <div id="libraryInfo" class="library-info muted small">Ziehe eine Textur auf die Fläche oder wähle sie aus und klicke im Inspektor auf ◧.</div>
+      </div>
+      </div>
+    </aside>
+
+    <div class="center">
+      <div class="canvas-toolbar">
+        <label>Reihen
+          <select id="rowsSelect">
+            <option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option>
+          </select>
+        </label>
+        <label>Zoom
+          <select id="zoomSelect">
+            <option value="1">1×</option><option value="2">2×</option><option value="3">3×</option><option value="4">4×</option><option value="5">5×</option><option value="6">6×</option>
+          </select>
+        </label>
+        <label class="check"><input type="checkbox" id="viewVanilla" checked> Vanilla-Hintergrund</label>
+        <label class="check"><input type="checkbox" id="viewInventory" checked> Spielerinventar</label>
+        <label class="check"><input type="checkbox" id="viewGrid" checked> Slot-Raster</label>
+        <label class="check"><input type="checkbox" id="viewItems" checked> Items</label>
+        <span class="sep"></span>
+        <label>Ablegen als
+          <select id="dropMode">
+            <option value="auto">Automatisch</option>
+            <option value="button">Button (Slot)</option>
+            <option value="item">Item (Slot)</option>
+            <option value="layer">Neuer Layer</option>
+            <option value="part">Teil im Layer</option>
+          </select>
+        </label>
+      </div>
+      <div id="canvasWrap" class="canvas-wrap" tabindex="0">
+        <canvas id="stage"></canvas>
+      </div>
+      <div id="statusbar" class="statusbar"></div>
+    </div>
+
+    <aside class="side right">
+      <div class="panel grow">
+        <div class="panel-head"><h2>Inspektor</h2></div>
+        <div id="inspector" class="inspector"></div>
+      </div>
+      <div class="panel problems">
+        <div class="panel-head"><h2>Hinweise</h2><span id="problemCount" class="muted small"></span></div>
+        <div id="problems" class="problem-list"></div>
+      </div>
+    </aside>
+  </section>
+
+  <section id="tab-designer" class="tab studio">
+    <aside class="side left">
+      <div class="panel grow">
+        <div class="panel-head">
+          <h2>Eigene Designs</h2>
+          <div class="mini-actions"><button id="designNew" class="primary">+ Neu</button></div>
+        </div>
+        <div class="design-actions">
+          <button id="designImport" title="PNG-Dateien als neue Designs importieren">PNG importieren</button>
+          <button id="designFromLibrary" title="Die im Editor-Tab ausgewählte Bibliothekstextur (oder ihre Gruppe) als Design kopieren">Aus Bibliothek</button>
+          <button id="designDuplicate" title="Design duplizieren">Duplizieren</button>
+          <button id="designDelete" class="danger-text">Löschen</button>
+        </div>
+        <div id="designList" class="design-list"></div>
+        <div class="design-actions">
+          <button id="designExport" title="Alle Designs als PNG; große werden in Kacheln geteilt">Als ZIP exportieren</button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="center">
+      <div class="canvas-toolbar studio-options" id="toolOptions">
+        <span id="toolName" class="tool-name">Stift</span>
+        <span class="sep"></span>
+        <label data-for="brush">Größe
+          <select id="brushSize"><option>1</option><option>2</option><option>3</option><option>4</option><option>6</option><option>8</option></select>
+        </label>
+        <label class="check" data-for="brush" title="Spiegelt jeden Strich an der senkrechten Mitte"><input type="checkbox" id="mirrorX"> Spiegeln ⇋</label>
+        <label class="check" data-for="brush" title="Spiegelt jeden Strich an der waagrechten Mitte"><input type="checkbox" id="mirrorY"> ⇵</label>
+        <label data-for="fill">Füllen
+          <select id="fillMode"><option value="contiguous">zusammenhängend</option><option value="global">gleiche Farbe überall</option></select>
+        </label>
+        <label data-for="gradient">Verlauf
+          <select id="gradientSteps"><option value="0">weich</option><option value="2">2 Stufen</option><option value="3">3 Stufen</option><option value="4" selected>4 Stufen</option><option value="6">6 Stufen</option><option value="8">8 Stufen</option></select>
+        </label>
+        <label class="check" data-for="gradient" title="Verlauf mit Raster-Mustern statt harter Kanten"><input type="checkbox" id="gradientDither"> Dithering</label>
+        <span class="grow"></span>
+        <label class="check" title="Pixelraster ab Zoom 6"><input type="checkbox" id="designGrid" checked> Raster</label>
+        <label class="check" title="Slots und Container-Rand eines Chest-GUIs, passend zur Breite des Designs"><input type="checkbox" id="designGuides"> GUI-Hilfslinien</label>
+        <button id="designZoomOut" class="icon" title="Verkleinern (-)">−</button>
+        <span id="designZoomValue" class="muted small zoom-value">12×</span>
+        <button id="designZoomIn" class="icon" title="Vergrößern (+)">+</button>
+        <button id="designZoomFit" title="Einpassen (0)">Einpassen</button>
+        <span class="sep"></span>
+        <button id="designUndo" class="icon" title="Rückgängig (Strg+Z)">↶</button>
+        <button id="designRedo" class="icon" title="Wiederholen (Strg+Y)">↷</button>
+      </div>
+      <div class="studio-body">
+        <div class="toolstrip" id="toolButtons"></div>
+        <div class="canvas-wrap designer-wrap" id="designWrap" tabindex="0">
+          <canvas id="designCanvas"></canvas>
+          <div id="designEmpty" class="empty-hint">
+            <div>
+              <p>Noch kein Design geöffnet.</p>
+              <p><button id="designEmptyNew" class="primary">+ Neues Design</button></p>
+              <p class="muted small">Ein GUI-Hintergrund, ein Button oder ein Icon: im Dialog wählst du eine Vorlage. Bestehende Texturen holst du mit „Aus Bibliothek“.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="designStatus" class="statusbar"></div>
+    </div>
+
+    <aside class="side right">
+      <div class="panel grow scroll">
+        <div class="panel-head">
+          <h2>Ebenen</h2>
+          <div class="mini-actions">
+            <button id="layerAddPixels" title="Neue leere Malebene">+ Malen</button>
+            <button id="layerAddShape" title="Baustein hinzufügen: Container, Panel, Slots, Button …">+ Baustein</button>
+            <button id="layerAddImage" title="Die im Editor ausgewählte Bibliothekstextur als verschiebbare Bildebene">+ Bild</button>
+            <button id="layerAddText" title="Text in der Minecraft-Schrift">+ Text</button>
+          </div>
+        </div>
+        <div id="layerList" class="layer-list"></div>
+        <div class="layer-actions">
+          <button id="layerUp" class="icon" title="Nach oben">↑</button>
+          <button id="layerDown" class="icon" title="Nach unten">↓</button>
+          <button id="layerDuplicate" title="Ebene duplizieren">Duplizieren</button>
+          <button id="layerMerge" title="Mit der Ebene darunter zu Pixeln zusammenführen">Nach unten zusammenführen</button>
+          <button id="layerDelete" class="danger-text" title="Ebene löschen">Löschen</button>
+        </div>
+        <div class="panel-head"><h2>Eigenschaften</h2></div>
+        <div id="layerProps" class="inspector"></div>
+        <div class="panel-head"><h2>Farben</h2></div>
+        <div class="inspector">
+          <div class="color-pair">
+            <div class="color-wells">
+              <button id="colorPrimary" class="well primary-well" title="Hauptfarbe (Linksklick)"></button>
+              <button id="colorSecondary" class="well secondary-well" title="Zweitfarbe (Rechtsklick)"></button>
+              <button id="colorSwap" class="icon swap" title="Farben tauschen (X)">⇄</button>
+            </div>
+            <div class="color-edit">
+              <div class="inline"><input type="color" id="colorInput" value="#ffffff"><input type="text" id="colorHex" value="#FFFFFF" maxlength="9" spellcheck="false"></div>
+              <div class="inline"><span class="muted small">α</span><input type="range" id="alphaInput" min="0" max="255" value="255"><span id="alphaValue" class="muted small">255</span></div>
+            </div>
+          </div>
+          <div id="palette" class="palette"></div>
+          <div class="sub-title">Zuletzt benutzt</div>
+          <div id="recentColors" class="palette recent"></div>
+        </div>
+        <div class="panel-head"><h2>Vorschau im GUI</h2></div>
+        <div class="inspector">
+          <div class="row"><label>Als</label>
+            <select id="previewMode">
+              <option value="auto">automatisch</option>
+              <option value="background">Hintergrund</option>
+              <option value="button">Button auf Slots</option>
+              <option value="item">Item im Slot</option>
+            </select>
+          </div>
+          <div class="row"><label>Reihen</label>
+            <select id="previewRows"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option></select>
+          </div>
+          <div class="gui-preview"><canvas id="designPreview"></canvas></div>
+          <div class="button-row">
+            <button id="previewUse" title="Setzt das Design im aktuellen Screen ein">Im Screen verwenden</button>
+          </div>
+        </div>
+        <div class="panel-head"><h2>Design</h2></div>
+        <div id="designProps" class="inspector"></div>
+      </div>
+    </aside>
+  </section>
+
+  <section id="tab-dialog" class="tab">
+    <aside class="side left">
+      <div class="panel grow">
+        <div class="panel-head"><h2>Aufbau</h2></div>
+        <div id="dialogTree" class="tree"></div>
+        <div class="add-grid" id="dialogAdd"></div>
+      </div>
+      <div id="dialogLibrarySlot" class="library-slot"></div>
+    </aside>
+    <div class="center">
+      <div class="canvas-toolbar">
+        <label>Bildschirm
+          <select id="dialogScreenSize">
+            <option value="427x240">427 × 240 (1280 × 720, GUI-Größe 3)</option>
+            <option value="480x270">480 × 270 (1920 × 1080, GUI-Größe 4)</option>
+            <option value="640x360">640 × 360 (1920 × 1080, GUI-Größe 3)</option>
+            <option value="320x240">320 × 240 (klein)</option>
+          </select>
+        </label>
+        <label>Zoom
+          <select id="dialogZoom"><option value="1">1×</option><option value="2" selected>2×</option><option value="3">3×</option><option value="4">4×</option></select>
+        </label>
+        <label class="check"><input type="checkbox" id="dialogShowKeys"> Keys statt Vorschau-Text</label>
+        <span class="grow"></span>
+        <span class="muted small">Vorschau nach dem Aufbau des Dialog-Bildschirms von Minecraft, nicht pixelgenau</span>
+      </div>
+      <div id="dialogWrap" class="canvas-wrap" tabindex="0">
+        <canvas id="dialogCanvas"></canvas>
+        <div id="dialogEmpty" class="empty-hint">
+          <div>
+            <p>Noch kein Dialog im Projekt.</p>
+            <p><button id="dialogEmptyNew" class="primary">+ Neuer Dialog</button></p>
+            <p class="muted small">Ein Dialog ist ein Fenster von Minecraft (ab 1.21.6) mit Titel, Text, Eingaben und Buttons. Im Code wird daraus eine Klasse <code>…Dialog(player) : Dialog(…)</code>.</p>
+          </div>
+        </div>
+      </div>
+      <div id="dialogStatus" class="statusbar"></div>
+    </div>
+    <aside class="side right">
+      <div class="panel grow">
+        <div class="panel-head"><h2>Inspektor</h2></div>
+        <div id="dialogInspector" class="inspector"></div>
+      </div>
+      <div class="panel problems">
+        <div class="panel-head"><h2>Hinweise</h2><span id="dialogProblemCount" class="muted small"></span></div>
+        <div id="dialogProblems" class="problem-list"></div>
+      </div>
+    </aside>
+  </section>
+
+  <section id="tab-cursor" class="tab">
+    <aside class="side left">
+      <div class="panel grow">
+        <div class="panel-head">
+          <h2>Elemente</h2>
+          <div class="mini-actions"><button id="cursorAddElement" title="Neues Element in der Mitte">+ Element</button></div>
+        </div>
+        <div id="cursorTree" class="tree"></div>
+      </div>
+      <div id="cursorLibrarySlot" class="library-slot"></div>
+    </aside>
+    <div class="center">
+      <div class="canvas-toolbar">
+        <label>Zoom
+          <select id="cursorZoom"><option value="1">1×</option><option value="2" selected>2×</option><option value="3">3×</option><option value="4">4×</option><option value="5">5×</option><option value="6">6×</option></select>
+        </label>
+        <label class="check"><input type="checkbox" id="cursorGrid" checked> Raster</label>
+        <label class="check" title="Zeigt die Cursor-Grafik am Mauszeiger, über Elementen im State hover"><input type="checkbox" id="cursorShowPointer" checked> Cursor zeigen</label>
+        <label class="check" title="Elemente unter dem Mauszeiger zeigen ihren State hover"><input type="checkbox" id="cursorHoverPreview"> Hover-Vorschau</label>
+      </div>
+      <div id="cursorWrap" class="canvas-wrap" tabindex="0">
+        <canvas id="cursorCanvas"></canvas>
+        <div id="cursorEmpty" class="empty-hint">
+          <div>
+            <p>Noch keine Cursor-UI im Projekt.</p>
+            <p><button id="cursorEmptyNew" class="primary">+ Neue Cursor-UI</button></p>
+            <p class="muted small">Virtuell: der Spieler bewegt einen Zeiger mit der Kamera über eine eigene Fläche. Client: ein Container-Fenster mit echtem Mauszeiger. Im Code wird daraus eine <code>CursorScreen</code>-Klasse.</p>
+          </div>
+        </div>
+      </div>
+      <div id="cursorStatus" class="statusbar"></div>
+    </div>
+    <aside class="side right">
+      <div class="panel grow">
+        <div class="panel-head"><h2>Inspektor</h2></div>
+        <div id="cursorInspector" class="inspector"></div>
+      </div>
+      <div class="panel problems">
+        <div class="panel-head"><h2>Hinweise</h2><span id="cursorProblemCount" class="muted small"></span></div>
+        <div id="cursorProblems" class="problem-list"></div>
+      </div>
+    </aside>
+  </section>
+
+  <section id="tab-code" class="tab">
+    <aside class="side left">
+      <div class="panel grow">
+        <div class="panel-head"><h2>Dateien</h2></div>
+        <div id="codeFiles" class="tree"></div>
+        <div class="design-actions">
+          <button id="codeDownloadAll" class="primary">Alles als ZIP</button>
+          <button id="codeDownloadAssets">Nur Designs als ZIP</button>
+        </div>
+        <div class="inspector">
+          <label class="check"><input type="checkbox" id="codeAllScreens" checked> Alles exportieren (Screens, Dialoge, Cursor-UIs)</label>
+          <p class="muted small">Ohne Haken nur das, was im zuletzt benutzten Tab (GUI, Dialog oder Cursor-UI) oben ausgewählt ist.</p>
+          <p class="muted small">Das ZIP enthält den Kotlin-Code unter <code>src/main/kotlin/…</code> und deine eigenen Designs unter <code>resourcepack/assets/…</code>. Die Designs kopierst du in <code>plugins/TCA-Core/resourcepack/assets/</code> auf dem Proxy.</p>
+        </div>
+      </div>
+    </aside>
+    <div class="center code-center">
+      <div class="canvas-toolbar">
+        <strong id="codeTitle"></strong>
+        <span class="sep"></span>
+        <button id="codeCopy" class="primary">Kopieren</button>
+        <button id="codeDownload">Datei herunterladen</button>
+      </div>
+      <pre id="codeView" class="code-view"></pre>
+    </div>
+  </section>
+</main>
+
+<dialog id="packDialog" class="dialog">
+  <h3>Texture Packs</h3>
+  <p class="muted">Lade ein Resource Pack (ZIP), den <code>assets</code>-Ordner des Proxys oder die Client-JAR von Minecraft (für Vanilla-Items, Container und Schrift). Spätere Packs überschreiben frühere; eigene Designs haben immer Vorrang.</p>
+  <div id="packList" class="pack-list"></div>
+  <div class="dialog-actions">
+    <button id="packAddZip" class="primary">ZIP / JAR laden</button>
+    <button id="packAddFolder">Ordner laden</button>
+    <span class="grow"></span>
+    <button id="packClose">Schließen</button>
+  </div>
+  <div id="packProgress" class="muted small"></div>
+</dialog>
+
+<dialog id="newDesignDialog" class="dialog wide">
+  <h3>Neues Design</h3>
+  <div class="nd-layout">
+    <div id="ndTemplates" class="nd-templates"></div>
+    <div class="nd-form inspector">
+      <div class="row"><label>Asset-ID</label><input id="ndId" type="text" placeholder="shop:gui/menu" spellcheck="false"></div>
+      <div id="ndOptions"></div>
+      <div class="row"><label>Größe</label><div class="inline"><input id="ndW" type="number" min="1" max="512" value="18"> × <input id="ndH" type="number" min="1" max="512" value="18"><span id="ndSizeHint" class="muted small"></span></div></div>
+      <canvas id="ndPreview" class="nd-preview"></canvas>
+      <p class="muted small">Bausteine wie Container, Panel oder Slots bleiben als eigene Ebene einstellbar (Reihen, Farben, Größe). Darüber liegt eine leere Malebene für Details.</p>
+    </div>
+  </div>
+  <div class="dialog-actions">
+    <span class="grow"></span>
+    <button id="ndCancel">Abbrechen</button>
+    <button id="ndCreate" class="primary">Anlegen</button>
+  </div>
+</dialog>
+
+<div id="shapeMenu" class="popup-menu" hidden></div>
+
+<dialog id="promptDialog" class="dialog">
+  <h3 id="promptTitle"></h3>
+  <p id="promptText" class="muted"></p>
+  <input id="promptInput" type="text">
+  <div class="dialog-actions">
+    <span class="grow"></span>
+    <button id="promptCancel">Abbrechen</button>
+    <button id="promptOk" class="primary">OK</button>
+  </div>
+</dialog>
+
+<div id="toast" class="toast"></div>
+
+<input type="file" id="fileZip" accept=".zip,.jar" multiple hidden>
+<input type="file" id="fileFolder" webkitdirectory multiple hidden>
+<input type="file" id="fileProject" accept=".json" hidden>
+<input type="file" id="filePng" accept="image/png" multiple hidden>
+<datalist id="assetIds"></datalist>
+<datalist id="itemIds"></datalist>
+
+<script src="js/core/zip.js"></script>
+<script src="js/core/store.js"></script>
+<script src="js/model.js"></script>
+<script src="js/assets.js"></script>
+<script src="js/tiling.js"></script>
+<script src="js/font.js"></script>
+<script src="js/render.js"></script>
+<script src="js/validate.js"></script>
+<script src="js/codegen.js"></script>
+<script src="js/editor.js"></script>
+<script src="js/panels.js"></script>
+<script src="js/shapes.js"></script>
+<script src="js/designer.js"></script>
+<script src="js/dialogs.js"></script>
+<script src="js/cursors.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
