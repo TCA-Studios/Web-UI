@@ -280,8 +280,8 @@ TCA.codegen = (() => {
     return [`part(${args.join(', ')})`];
   }
 
-  /** Every texture of the screens that the export splits into tiles, as plans (one per texture id). */
-  function splitTextures(project, screens) {
+  /** Every texture of the screens and dialog images that the export splits into tiles, as plans (one per texture id). */
+  function splitTextures(project, screens, dialogs = []) {
     const plans = new Map();
     const add = (id, height) => {
       const plan = splitPlan(id, height);
@@ -300,12 +300,14 @@ TCA.codegen = (() => {
         for (const part of layer.parts) if (part.type !== 'tiles') add(part.texture, part.height);
       }
     }
+    for (const d of dialogs) for (const b of d.body) if (b.kind === 'image') add(b.texture, b.height);
     return [...plans.values()];
   }
 
   /** Every texture id the screens, cursor UIs and items use, to load them before an export. */
-  function usedTextures(project, screens, cursors = []) {
+  function usedTextures(project, screens, cursors = [], dialogs = []) {
     const ids = new Set();
+    for (const d of dialogs) for (const b of d.body) if (b.kind === 'image') ids.add(b.texture);
     for (const cursor of cursors) {
       ids.add(cursor.background);
       ids.add(cursor.cursor.texture);
@@ -657,42 +659,54 @@ TCA.codegen = (() => {
   const imagePackage = project => itemPackage(project).replace(/\.item$/, '.image');
 
   /**
-   * All dialog images of the project, one per texture and height. The id is the texture id; a texture used at several
-   * heights gets `<texture>_<height>` per height. Taken from the whole project so that names do not depend on the export.
+   * All dialog images of the project, one per texture, height and background flag. The id is the texture id; a texture
+   * used in several ways gets `<texture>_<height>` (plus `_bg` for a background) per use. Taken from the whole project so
+   * that names do not depend on the export. PNGs over 256 px carry their tiles (`tiles`), drawn side by side.
    */
   function dialogImages(project) {
-    const heights = new Map();
+    const uses = new Map();
     for (const d of project.dialogs) for (const b of d.body) {
       if (b.kind !== 'image' || !b.texture) continue;
-      if (!heights.has(b.texture)) heights.set(b.texture, new Set());
-      heights.get(b.texture).add(b.height);
+      if (!uses.has(b.texture)) uses.set(b.texture, new Map());
+      uses.get(b.texture).set(`${b.height}|${!!b.background}`, { height: b.height, background: !!b.background });
     }
     const list = [];
     const names = new Set();
-    for (const [texture, set] of heights) {
-      for (const height of [...set].sort((a, b) => a - b)) {
-        const id = set.size > 1 ? `${texture}_${height}` : texture;
-        let className = M.className(id, 'Image');
-        for (let i = 2; names.has(className); i++) className = M.className(id, 'Image').replace(/Image$/, `${i}Image`);
+    for (const [texture, variants] of uses) {
+      const sorted = [...variants.values()].sort((a, b) => a.height - b.height || a.background - b.background);
+      for (const { height, background } of sorted) {
+        const id = variants.size > 1 ? `${texture}_${height}${background ? '_bg' : ''}` : texture;
+        let className = M.className(id, background ? 'Background' : 'Image');
+        const suffix = background ? 'Background' : 'Image';
+        for (let i = 2; names.has(className); i++) className = M.className(id, suffix).replace(new RegExp(suffix + '$'), `${i}${suffix}`);
         names.add(className);
-        list.push({ id, texture, height, className });
+        const plan = splitPlan(texture, height);
+        list.push({ id, texture, height, background, className, tiles: plan ? plan.ids : null });
       }
     }
     return list;
   }
 
-  const imageOf = (project, b) => dialogImages(project).find(i => i.texture === b.texture && i.height === b.height) || null;
+  const sameImage = (image, b) => image.texture === b.texture && image.height === b.height && image.background === !!b.background;
+  const imageOf = (project, b) => dialogImages(project).find(i => sameImage(i, b)) || null;
 
   /** Images the dialogs of an export use. */
   const usedImages = (project, dialogs) => {
     const all = dialogImages(project);
-    return all.filter(image => dialogs.some(d => d.body.some(b => b.kind === 'image' && b.texture === image.texture && b.height === image.height)));
+    return all.filter(image => dialogs.some(d => d.body.some(b => b.kind === 'image' && sameImage(image, b))));
   };
 
   function imageFile(image, packageName) {
-    const args = [str(image.texture), `height = ${image.height}`];
-    if (image.id !== image.texture) args.push(`id = ${str(image.id)}`);
-    const content = header(packageName, [IMPORTS.DialogImage]) + `class ${image.className} : DialogImage(${args.join(', ')})\n`;
+    const textures = image.tiles || [image.texture];
+    const args = [str(textures[0]), `height = ${image.height}`];
+    if (image.id !== textures[0]) args.push(`id = ${str(image.id)}`);
+    if (textures.length > 1) args.push(`parts = listOf(${textures.slice(1).map(str).join(', ')})`);
+    if (image.background) args.push('background = true');
+    const call = args.join(', ');
+    const declaration = call.length > 80
+      ? `class ${image.className} : DialogImage(\n${args.map(a => '    ' + a).join(',\n')}\n)`
+      : `class ${image.className} : DialogImage(${call})`;
+    const content = header(packageName, [IMPORTS.DialogImage]) + declaration + '\n';
     return { name: `${image.className}.kt`, packageName, content };
   }
 

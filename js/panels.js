@@ -123,6 +123,35 @@ TCA.panels = (() => {
   }
 
   /**
+   * Picks rows and the player inventory toggle so that the vanilla container ends where the texture ends: either the
+   * container alone (17 px head, the rows, up to 7 px foot) or the container with the player inventory below it.
+   */
+  function fitContainer(screen, layer) {
+    const size = TCA.render.displaySize(layer.texture, layer.height);
+    if (!size) { app().toast('Die Textur ist noch nicht geladen.', true); return; }
+    const bottom = Math.max(0, layer.offsetY) + size.h;
+    let best = null;
+    for (let rows = 1; rows <= 6; rows++) {
+      const top = 17 + rows * 18;
+      const alone = bottom < top ? top - bottom : bottom > top + 7 ? bottom - top - 7 : 0;
+      const full = Math.abs(bottom - M.containerHeight(rows));
+      for (const [inventory, miss] of [[false, alone], [true, full]]) {
+        if (!best || miss < best.miss) best = { rows, inventory, miss };
+      }
+    }
+    const view = app().state.view;
+    change(() => { screen.rows = best.rows; }, true);
+    if (view.inventory !== best.inventory) {
+      view.inventory = best.inventory;
+      const box = document.getElementById('viewInventory');
+      if (box) box.checked = best.inventory;
+    }
+    app().requestRender();
+    app().toast(`Container: ${best.rows} Reihen${best.inventory ? ' mit' : ' ohne'} Spielerinventar` +
+      (best.miss ? ` (weicht um ${best.miss} px ab).` : ', passt genau.'));
+  }
+
+  /**
    * Hint under a height field: what 0 means and, for a texture in double (or higher) density shown at its PNG height, a
    * button that sets the GUI height.
    */
@@ -293,6 +322,10 @@ TCA.panels = (() => {
         layer.texture ? h('button', {
           text: 'An Container ausrichten', title: 'Offset 0, 0 und Breite des Containers (176 px)',
           onclick: () => change(() => { layer.offsetX = 0; layer.offsetY = 0; layer.height = size && size.w !== 176 ? Math.round(size.h * 176 / size.w) : 0; }, true)
+        }) : null,
+        layer.texture ? h('button', {
+          text: 'Container an Textur anpassen', title: 'Reihen und Spielerinventar so wählen, dass der Vanilla-Container zur Textur passt',
+          onclick: () => fitContainer(screen, layer)
         }) : null,
         editButton(layer.texture),
         h('button', { text: '↑', title: 'In der Deklaration nach oben', onclick: () => moveLayer(screen, layer, -1) }),

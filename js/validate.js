@@ -214,6 +214,12 @@ TCA.validate = (() => {
     if (project.dialogs.filter(d => d.id === dialog.id).length > 1) add('error', `Die Dialog-ID ${dialog.id} ist doppelt.`, top);
     key(dialog.titleKey, 'Titel', top);
     let images = false;
+    /** Warns when an image of a pack in double density is shown at its PNG height. */
+    const dense = (id, height, target) => {
+      const gui = TCA.assets.density(id) > 1 ? TCA.assets.guiSize(id) : null;
+      const png = TCA.assets.size(id);
+      if (gui && png && height === Math.min(256, png.h) && height !== gui.h) add('warn', `Bild: ${id} hat ${TCA.assets.density(id)}× Pixeldichte; im GUI-Maß ist es ${gui.h} px hoch.`, target);
+    };
     for (const b of dialog.body) {
       const t = { type: 'body', uid: b.uid };
       if (b.kind === 'message') {
@@ -224,9 +230,17 @@ TCA.validate = (() => {
         if (!M.ASSET_RE.test(b.texture)) { add('error', `Bild: „${b.texture}“ ist keine gültige Asset-ID.`, t); continue; }
         if (!(b.height >= 1 && b.height <= 256)) add('error', 'Bild: die Höhe muss 1 bis 256 px sein.', t);
         const size = TCA.assets.size(b.texture);
+        const plan = size ? TCA.tiling.plan(b.texture, b.height) : null;
+        const columns = plan && !plan.error ? plan.columns : 1;
+        const width = size ? Math.round(size.w * b.height / size.h) : 0;
         if (!TCA.assets.has(b.texture)) add('warn', `Bild: Textur ${b.texture} ist nicht geladen.`, t);
-        else if (size && (size.w > 256 || size.h > 256)) add('error', `Bild: ${b.texture} ist ${size.w} × ${size.h} px; Schrift-Glyphen dürfen höchstens 256 × 256 px groß sein.`, t);
-        else if (size && Math.round(size.w * b.height / size.h) > 256) add('warn', `Bild: bei ${b.height} px Höhe wird es ${Math.round(size.w * b.height / size.h)} px breit; Minecraft schneidet Glyphen über 256 px ab.`, t);
+        else if (size && size.h > 256) add('error', `Bild: ${b.texture} ist ${size.h} px hoch; Dialog-Bilder dürfen höchstens 256 px hohe PNGs sein (breitere teilt der Export).`, t);
+        else if (plan && plan.error) add('error', `Bild: ${plan.error}`, t);
+        else if (width / columns > 256) add('warn', `Bild: bei ${b.height} px Höhe wird ein Teil ${Math.round(width / columns)} px breit; Minecraft schneidet Glyphen über 256 px ab.`, t);
+        else if (plan) add('info', `Bild: ${b.texture} (${size.w} × ${size.h} px) teilt der Export in ${plan.columns} Kacheln nebeneinander.`, t);
+        if (width > 1024) add('error', `Bild: ${width} px breit, ein Dialog-Absatz darf höchstens 1024 px breit sein.`, t);
+        if (b.background && dialog.body[0] !== b) add('warn', 'Hintergrund: sollte das erste Element sein, sonst liegt er nur hinter dem Inhalt darunter.', t);
+        dense(b.texture, b.height, t);
         if (!images) { images = true; add('info', 'Dialog-Bilder brauchen TCA-Core mit DialogImage auf Paper und Proxy und müssen registriert sein (Registrierung.txt).', top); }
       } else {
         if (!M.ASSET_RE.test(b.item)) add('error', `Item: „${b.item}“ ist keine gültige Item-ID.`, t);

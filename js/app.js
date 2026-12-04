@@ -457,7 +457,7 @@ TCA.app = (() => {
 
   function renderCode() {
     const set = exportSet();
-    for (const id of TCA.codegen.usedTextures(state.project, set.screens, set.cursors)) TCA.assets.image(id);
+    for (const id of TCA.codegen.usedTextures(state.project, set.screens, set.cursors, set.dialogs)) TCA.assets.image(id);
     const files = TCA.codegen.files(state.project, set);
     const list = $('codeFiles');
     list.innerHTML = '';
@@ -504,9 +504,9 @@ TCA.app = (() => {
    * Resource pack files of an export: own designs and the tiles of every texture over 256 px. Large designs are only
    * written as tiles; the whole image stays in the project file.
    */
-  async function resourceFiles(prefix, screens, cursors = []) {
+  async function resourceFiles(prefix, screens, cursors = [], dialogs = []) {
     const project = state.project;
-    await Promise.all(TCA.codegen.usedTextures(project, screens, cursors).map(id => TCA.assets.load(id)));
+    await Promise.all(TCA.codegen.usedTextures(project, screens, cursors, dialogs).map(id => TCA.assets.load(id)));
     const out = [];
     const written = new Set();
     const put = (id, blob) => {
@@ -515,7 +515,7 @@ TCA.app = (() => {
       const [ns, path] = id.split(':');
       out.push({ name: `${prefix}${ns}/textures/${path}.png`, data: blob });
     };
-    for (const plan of TCA.codegen.splitTextures(project, screens)) for (const tile of await TCA.tiling.cut(plan)) put(tile.id, tile.blob);
+    for (const plan of TCA.codegen.splitTextures(project, screens, dialogs)) for (const tile of await TCA.tiling.cut(plan)) put(tile.id, tile.blob);
     for (const design of project.designs) {
       if (TCA.tiling.isBig({ w: design.w, h: design.h })) {
         const plan = TCA.tiling.plan(design.id);
@@ -530,7 +530,7 @@ TCA.app = (() => {
   async function exportAll() {
     const set = exportSet();
     const screens = set.screens;
-    const resources = await resourceFiles('resourcepack/assets/', screens, set.cursors);
+    const resources = await resourceFiles('resourcepack/assets/', screens, set.cursors, set.dialogs);
     const files = TCA.codegen.files(state.project, set);
     const entries = files.map(f => ({
       name: f.packageName ? `src/main/kotlin/${f.packageName.replace(/\./g, '/')}/${f.name}` : f.name,
@@ -539,7 +539,7 @@ TCA.app = (() => {
     entries.push(...resources);
     entries.push({ name: 'projekt.tcaui.json', data: JSON.stringify({ format: 'tca-ui-editor', ...state.project }, null, 2) });
     download((screen().id.split(':')[0] || 'tca-ui') + '-export.zip', await TCA.zip.write(entries));
-    const tiles = TCA.codegen.splitTextures(state.project, screens);
+    const tiles = TCA.codegen.splitTextures(state.project, screens, set.dialogs);
     if (tiles.length) toast(`${tiles.length} große Textur(en) beim Export in Kacheln geteilt.`);
   }
 

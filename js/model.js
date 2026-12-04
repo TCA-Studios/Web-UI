@@ -149,7 +149,7 @@ TCA.model = (() => {
     if (kind === 'item') {
       return { uid: uid(), kind, item: 'minecraft:diamond', descriptionKey: '', descriptionPreview: '', showDecorations: true, showTooltip: true, width: 16, height: 16 };
     }
-    if (kind === 'image') return { uid: uid(), kind, texture: '', height: 32 };
+    if (kind === 'image') return { uid: uid(), kind, texture: '', height: 32, background: false };
     return { uid: uid(), kind: 'message', key: '', preview: 'Ein kurzer Text für den Spieler.', width: 200 };
   }
 
@@ -311,7 +311,10 @@ TCA.model = (() => {
     const last = (assetId.split(':')[1] || assetId).split('/').pop();
     const camel = last.split(/[^a-zA-Z0-9]+/).filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join('') || 'My';
     const name = /^[0-9]/.test(camel) ? 'X' + camel : camel;
-    return name.endsWith(suffix) ? name : name + suffix;
+    const full = name.endsWith(suffix) ? name : name + suffix;
+    if (full !== suffix) return full;
+    const ns = assetId.split(':')[0].split(/[^a-zA-Z0-9]+/).filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join('');
+    return (/^[a-zA-Z]/.test(ns) && ns !== suffix ? ns : 'My') + suffix;
   }
 
   const screenClass = screen => screen.className || className(screen.id, 'Screen');

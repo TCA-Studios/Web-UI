@@ -179,7 +179,7 @@ TCA.dialogs = (() => {
     root.append(node(`▣ ${M.dialogClass(d)} · ${text(d.titlePreview, d.titleKey)}`, 'dialog', null));
     root.append(h('div', { class: 'node group', text: 'Inhalt' }));
     for (const b of d.body) {
-      const label = b.kind === 'item' ? `◆ Item ${b.item}` : b.kind === 'image' ? `▧ Bild ${b.texture ? M.baseName(b.texture) : '(leer)'} · ${b.height} px` : `¶ ${text(b.preview, b.key)}`;
+      const label = b.kind === 'item' ? `◆ Item ${b.item}` : b.kind === 'image' ? `▧ ${b.background ? 'Hintergrund' : 'Bild'} ${b.texture ? M.baseName(b.texture) : '(leer)'} · ${b.height} px` : `¶ ${text(b.preview, b.key)}`;
       root.append(node(label, 'body', b, mover(d.body, b)));
     }
     if (!d.body.length) root.append(h('div', { class: 'muted small', style: 'padding: 2px 10px', text: 'leer' }));
@@ -292,22 +292,28 @@ TCA.dialogs = (() => {
 
   function imageInspector(d, b) {
     const f = F();
-    const size = b.texture ? TCA.assets.size(b.texture) : null;
+    const size = b.texture ? TCA.assets.guiSize(b.texture) : null;
     const width = size ? Math.round(size.w * b.height / size.h) : 0;
+    const lines = b.background ? 'liegt hinter dem folgenden Inhalt' : `${Math.ceil(b.height / 9)} Textzeile(n) hoch`;
     return [
-      h('h3', { text: 'Bild (image)' }),
+      h('h3', { text: b.background ? 'Hintergrund (image)' : 'Bild (image)' }),
       f.row('Textur', f.asset(b.texture, v => change(() => {
         b.texture = v;
-        const natural = v ? TCA.assets.size(v) : null;
-        if (natural && !b.height) b.height = Math.min(256, natural.h);
+        const gui = v ? TCA.assets.guiSize(v) : null;
+        if (gui) b.height = Math.min(256, gui.h);
       }, true)), F().sizeInfo(b.texture)),
       f.row('Höhe', f.number(b.height, v => change(() => { b.height = v; }, true), { min: 1, max: 256 }),
-        size ? `Im Spiel ${width} × ${b.height} px, ${Math.ceil(b.height / 9)} Textzeile(n) hoch.` : 'Die Breite folgt dem Seitenverhältnis.'),
+        size ? `Im Spiel ${width} × ${b.height} px, ${lines}.` : 'Die Breite folgt dem Seitenverhältnis.'),
+      f.row('Hintergrund', f.check(!!b.background, v => change(() => {
+        b.background = v;
+        if (v) { d.body.splice(d.body.indexOf(b), 1); d.body.unshift(b); }
+      }, true), 'hinter Texten, Items und Eingaben'),
+      'Steht dann ganz oben und nimmt nur eine Zeile ein; der folgende Inhalt liegt darauf. Buttons unten deckt er nicht ab.'),
       ...(size ? [h('div', { class: 'button-row' },
-        h('button', { text: 'Höhe der PNG', onclick: () => change(() => { b.height = Math.min(256, size.h); }, true) }),
+        h('button', { text: 'Höhe der PNG', title: 'Höhe der PNG geteilt durch die Pixeldichte des Packs', onclick: () => change(() => { b.height = Math.min(256, size.h); }, true) }),
         h('button', { text: '× 2', onclick: () => change(() => { b.height = Math.min(256, b.height * 2); }, true) }),
         h('button', { text: '÷ 2', onclick: () => change(() => { b.height = Math.max(1, Math.round(b.height / 2)); }, true) }))] : []),
-      h('p', { class: 'muted small', text: 'Der Proxy baut das Bild als Schrift-Zeichen ins Resource Pack. Im Code entsteht dafür eine Klasse …Image : DialogImage(…), die du wie einen Screen registrierst; im Dialog steht image(…Image()). Ohne geladenes Pack fehlt das Bild einfach.' }),
+      h('p', { class: 'muted small', text: 'Der Proxy baut das Bild als Schrift-Zeichen ins Resource Pack. Im Code entsteht dafür eine Klasse …Image : DialogImage(…), die du wie einen Screen registrierst; im Dialog steht image(…Image()). PNGs über 256 px teilt der Export in Kacheln nebeneinander. Ohne geladenes Pack fehlt das Bild einfach.' }),
       removeRow(b.uid)
     ];
   }
@@ -539,8 +545,8 @@ TCA.dialogs = (() => {
           ctx.fillRect(x, y, w, b.height);
         }
         const hgt = Math.ceil(b.height / 9) * 9;
-        hits.push({ type: 'body', uid: b.uid, rect: { x: x - 2, y: y - 2, w: w + 4, h: hgt + 4 } });
-        y += hgt + SPACING;
+        hits.push({ type: 'body', uid: b.uid, rect: { x: x - 2, y: y - 2, w: w + 4, h: (b.background ? 9 : hgt) + 4 } });
+        y += (b.background ? 9 : hgt) + SPACING;
       } else if (b.kind === 'item') {
         const desc = b.descriptionKey ? label(b.descriptionKey, b.descriptionPreview) : '';
         const descW = desc ? Math.min(200, TCA.font.measure(desc, TCA.font.VANILLA, 8)) : 0;
