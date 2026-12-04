@@ -35,7 +35,7 @@ TCA.panels = (() => {
 
   function row(label, control, hint) {
     const nodes = [h('div', { class: 'row' }, h('label', { text: label }), control)];
-    if (hint) nodes.push(h('div', { class: 'hint', text: hint }));
+    if (hint) nodes.push(typeof hint === 'string' ? h('div', { class: 'hint', text: hint }) : h('div', { class: 'hint' }, hint));
     return nodes;
   }
 
@@ -115,8 +115,24 @@ TCA.panels = (() => {
     const size = TCA.assets.size(id);
     if (!size) return TCA.assets.has(id) ? 'wird geladen …' : 'nicht geladen';
     const plan = TCA.tiling.plan(id, displayHeight);
-    if (plan && !plan.error) return `${size.w} × ${size.h} px · beim Export ${plan.columns} × ${plan.rows} Kacheln à ${plan.tileW} × ${plan.tileH} px`;
-    return `${size.w} × ${size.h} px`;
+    const d = TCA.assets.density(id);
+    const gui = TCA.assets.guiSize(id);
+    const dense = d > 1 ? ` · ${d}× Dichte: im GUI ${gui.w} × ${gui.h} px` : '';
+    if (plan && !plan.error) return `${size.w} × ${size.h} px${dense} · beim Export ${plan.columns} × ${plan.rows} Kacheln à ${plan.tileW} × ${plan.tileH} px`;
+    return `${size.w} × ${size.h} px${dense}`;
+  }
+
+  /**
+   * Hint under a height field: what 0 means and, for a texture in double (or higher) density shown at its PNG height, a
+   * button that sets the GUI height.
+   */
+  function heightHint(id, height, set) {
+    const d = id ? TCA.assets.density(id) : 1;
+    const gui = d > 1 ? TCA.assets.guiSize(id) : null;
+    if (!gui || height === gui.h) return '0 = Höhe der PNG. Die Breite skaliert proportional.';
+    return h('span', {},
+      `0 = Höhe der PNG. Die Textur hat ${d}× Pixeldichte, im GUI ist sie ${gui.h} px hoch. `,
+      h('button', { class: 'small', text: `Höhe ${gui.h}`, onclick: () => change(() => set(gui.h), true) }));
   }
 
   /** Button that opens a texture in the design tab (a pack texture becomes an own design with the same id). */
@@ -269,9 +285,9 @@ TCA.panels = (() => {
       row('ID', text(layer.id, v => change(() => { layer.id = v; }, true))),
       row('Art', choice(layer.kind, M.KINDS.map(k => [k, k]), v => change(() => { layer.kind = v; }, true))),
       row('z', number(layer.z, v => change(() => { layer.z = v; }, true)), `Zeichenreihenfolge ${order.indexOf(layer) + 1} von ${order.length}: Art vor z vor Deklaration.`),
-      row('Textur', asset(layer.texture, v => change(() => { layer.texture = v; }, true)), sizeInfo(layer.texture, layer.height)),
+      row('Textur', asset(layer.texture, v => change(() => { layer.texture = v; if (!layer.height) layer.height = TCA.assets.defaultHeight(v); }, true)), sizeInfo(layer.texture, layer.height)),
       row('Offset', pair(number(layer.offsetX, v => change(() => { layer.offsetX = v; })), number(layer.offsetY, v => change(() => { layer.offsetY = v; })))),
-      row('Höhe', number(layer.height, v => change(() => { layer.height = v; }, true), { min: 0, max: 512 }), '0 = Höhe der PNG. Die Breite skaliert proportional.'),
+      row('Höhe', number(layer.height, v => change(() => { layer.height = v; }, true), { min: 0, max: 512 }), heightHint(layer.texture, layer.height, v => { layer.height = v; })),
       row('Sichtbar', check(layer.visible, v => change(() => { layer.visible = v; }), 'beim Öffnen sichtbar')),
       h('div', { class: 'button-row' },
         layer.texture ? h('button', {
@@ -376,7 +392,7 @@ TCA.panels = (() => {
         default: return null;
       }
     };
-    const spanFits = (x, y) => TCA.editor.fits(layer, { ...slot, spanX: x, spanY: y }, slot.slot, screen.rows);
+    const spanFits = (x, y) => TCA.editor.fits(layer, { ...slot, spanX: x, spanY: y }, slot.slot, screen.rows, slot);
     const setSpan = (x, y) => {
       if (!spanFits(x, y)) { app().toast('So breit passt der Button hier nicht: er würde über den Rand oder auf einen anderen Slot reichen.', true); renderInspector(); return; }
       change(() => { slot.spanX = x; slot.spanY = y; }, true);
@@ -402,7 +418,7 @@ TCA.panels = (() => {
       row('Höhe', number(slot.buttonHeight, v => change(() => { slot.buttonHeight = v; }), { min: 1, max: 256 }), 'Dargestellte Höhe des Buttons (Standard 18). Auf der Fläche: Ecke unten rechts ziehen.'),
       row('Größe in Slots', pair(number(slot.spanX || 1, v => setSpan(v, slot.spanY || 1), { min: 1, max: 9 }), number(slot.spanY || 1, v => setSpan(slot.spanX || 1, v), { min: 1, max: 6 }), ['Breite', 'Höhe']),
         (slot.spanX || 1) * (slot.spanY || 1) > 1 ? `Mehrteiliger Button: auch Slot ${M.coveredSlots(slot, screen.rows).join(', ')} lösen die Aktion aus.` : 'Mehr als 1: der Button deckt Nachbar-Slots ab, die alle klickbar sind.'),
-      row('Feinjustierung', pair(number(slot.offsetX, v => change(() => { slot.offsetX = v; })), number(slot.offsetY, v => change(() => { slot.offsetY = v; })))),
+      row('Feinjustierung', pair(number(slot.offsetX, v => change(() => { slot.offsetX = v; })), number(slot.offsetY, v => change(() => { slot.offsetY = v; }))), 'Abstand der Grafik zum Slot (buttonOffset). Ziehen auf der Fläche setzt ihn und die Klick-Slots selbst.'),
       row('Klicks', check(slot.clickable, v => change(() => { slot.clickable = v; }), 'klickbar')),
       row('Hover', check(slot.hover, v => change(() => { slot.hover = v; }), 'Hover-Effekt')),
       section('Aktion beim Klick'),
@@ -411,7 +427,7 @@ TCA.panels = (() => {
         if (v === 'custom' && !M.KOTLIN_ID_RE.test(action.value)) action.value = 'onSlot' + slot.slot;
         if (v === 'state' && slot.states.length && !slot.states.some(s => s.name === action.value)) action.value = slot.states[0].name;
       }, true))),
-      actionValue(),
+      actionValue() || [],
       section('States')
     ];
     slot.states.forEach((state, index) => {
@@ -498,7 +514,7 @@ TCA.panels = (() => {
       h('h3', { text: `Teil ${part.id || 'part' + layer.parts.indexOf(part)}` }),
       layerChoice(screen, layer, part, 'part'),
       row('ID', text(part.id, v => change(() => { part.id = v; }, true), { placeholder: 'part' + layer.parts.indexOf(part) }), 'Nötig, wenn ein State dieses Teil tauschen soll.'),
-      row('Textur', asset(part.texture, v => change(() => { part.texture = v; }, true), { clearable: false }), sizeInfo(part.texture, part.height)),
+      row('Textur', asset(part.texture, v => change(() => { part.texture = v; if (!part.height) part.height = TCA.assets.defaultHeight(v); }, true), { clearable: false }), sizeInfo(part.texture, part.height)),
       row('Position', pair(number(part.x, v => change(() => { part.x = v; })), number(part.y, v => change(() => { part.y = v; }))), 'Relativ zum Offset des Layers.'),
       row('Höhe', number(part.height, v => change(() => { part.height = v; }, true), { min: 0, max: 512 }), '0 = Höhe der PNG.'),
       row('Sichtbar', check(part.visible, v => change(() => { part.visible = v; }), 'im Basis-State sichtbar')),

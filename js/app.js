@@ -318,10 +318,43 @@ TCA.app = (() => {
       list.append(h('div', { class: 'pack' },
         h('span', { class: 'name', text: pack.name, title: pack.name }),
         h('span', { class: 'muted small', text: `${pack.textures.size} Texturen` }),
+        densityChoice(pack, index),
         h('button', { class: 'icon', text: '↑', title: 'Weiter nach hinten (wird überschrieben)', disabled: index === 0, onclick: () => movePack(index, -1) }),
         h('button', { class: 'icon', text: '↓', title: 'Weiter nach vorne (überschreibt)', disabled: index === TCA.assets.packs.length - 1, onclick: () => movePack(index, 1) }),
         h('button', { class: 'icon danger-text', text: '×', title: 'Entfernen', onclick: () => removePack(index) })));
     });
+  }
+
+  /** Select for the pixel density of a pack: how many texture pixels make one GUI pixel. */
+  function densityChoice(pack, index) {
+    const select = h('select', { class: 'density', title: 'Pixeldichte: wie viele Textur-Pixel ein GUI-Pixel ergeben. Packs in doppelter Auflösung (z. B. LazyMC) haben 2×.' },
+      ...[1, 2, 3, 4].map(d => h('option', { value: String(d), text: d === 1 ? '1× Dichte' : `${d}× Dichte` })));
+    select.value = String(pack.density || 1);
+    select.addEventListener('change', () => {
+      TCA.assets.setDensity(index, Number(select.value));
+      const count = applyDensity(pack);
+      packsChanged();
+      toast(`${pack.name}: Pixeldichte ${select.value}×.` + (count ? ` ${count} Element(e) mit Höhe 0 auf die GUI-Größe gesetzt.` : ''));
+    });
+    return select;
+  }
+
+  /**
+   * After a density change: layers, parts and slot buttons with a texture of this pack and no own height get the GUI
+   * height, so the preview and the exported code show the texture in GUI pixels.
+   */
+  function applyDensity(pack) {
+    const own = id => id && pack.textures.has(id) && TCA.assets.source(id)?.pack === pack;
+    let count = 0;
+    commit(() => {
+      for (const screen of state.project.screens) for (const layer of screen.layers) {
+        if (own(layer.texture) && !layer.height && TCA.assets.defaultHeight(layer.texture)) { layer.height = TCA.assets.defaultHeight(layer.texture); count++; }
+        for (const part of layer.parts) {
+          if (part.type === 'part' && own(part.texture) && !part.height && TCA.assets.defaultHeight(part.texture)) { part.height = TCA.assets.defaultHeight(part.texture); count++; }
+        }
+      }
+    });
+    return count;
   }
 
   function packsChanged() {

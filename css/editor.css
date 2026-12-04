@@ -327,3 +327,4 @@ main { flex: 1; min-height: 0; display: flex; }
 .node .move button { padding: 0 5px; font-size: 11px; line-height: 16px; }
 .option-row { display: grid; grid-template-columns: 70px minmax(0, 1fr) minmax(0, 1fr) auto auto; gap: 4px; align-items: center; margin: 3px 0; }
 .option-row input[type=text] { min-width: 0; width: 100%; }
+.pack select.density { width: auto; padding: 2px 4px; font-size: 12px; }

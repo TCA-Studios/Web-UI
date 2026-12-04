@@ -46,6 +46,12 @@ TCA.validate = (() => {
       if (w > MAX_GLYPH) add('error', `${where}: ${id} wird ${w} px breit dargestellt, höchstens 256 px sind erlaubt (oder eine größere PNG verwenden, die geteilt wird).`, target);
       return null;
     };
+    /** Warns when a texture in double (or higher) density is shown at its PNG height, i.e. too large. */
+    const dense = (id, height, where, target) => {
+      if (!id || height > 0 || TCA.assets.density(id) <= 1) return;
+      const gui = TCA.assets.guiSize(id);
+      if (gui) add('warn', `${where}: ${id} hat ${TCA.assets.density(id)}× Pixeldichte, mit Höhe 0 erscheint sie doppelt so groß wie gedacht. Höhe ${gui.h} setzen.`, target);
+    };
     const sameGrid = (a, b) => (!a && !b) || (a && b && a.columns === b.columns && a.rows === b.rows && a.w === b.w && a.h === b.h);
 
     const layerIds = new Set();
@@ -55,6 +61,7 @@ TCA.validate = (() => {
       if (layerIds.has(layer.id)) add('error', `Layer-ID ${layer.id} ist doppelt.`, target);
       layerIds.add(layer.id);
       const basePlan = texture(layer.texture, `Layer ${layer.id}`, target, layer.height, 0, true);
+      dense(layer.texture, layer.height, `Layer ${layer.id}`, target);
       const top = layer.offsetY;
       if (layer.texture && 13 - top > MAX_GLYPH) add('error', `Layer ${layer.id}: liegt zu weit unten (offset y ${top}), der Ascent wäre größer als 256.`, target);
       let splitImages = basePlan ? 1 : 0;
@@ -100,6 +107,7 @@ TCA.validate = (() => {
         partIds.add(id);
         if (!part.texture) add('error', `Teil in ${layer.id} hat keine Textur.`, ptarget);
         if (texture(part.texture, `Teil ${id}`, ptarget, part.height, 0, true)) splitImages++;
+        dense(part.texture, part.height, `Teil ${id}`, ptarget);
       });
       if (splitImages > 1) add('error', `Layer ${layer.id} enthält ${splitImages} geteilte Bilder (Kacheln oder Texturen über 256 px); erlaubt ist eins pro Layer, weil die Kacheln gleich heißen. Lege die übrigen in eigene Layer.`, target);
 

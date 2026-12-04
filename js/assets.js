@@ -30,9 +30,26 @@ TCA.assets = (() => {
     return id && TCA.model.ASSET_RE.test(id) ? id : null;
   }
 
+  const DENSITY_RE = /(\d+)\s*texture\s*px\s*=\s*1\s*GUI\s*px/i;
+
+  /** Pixel density a pack declares in a `manifest.json` ("2 texture px = 1 GUI px"), or 1. */
+  async function declaredDensity(entries) {
+    const manifest = entries.find(e => /(^|\/)manifest\.json$/.test(e.name) && e.name.split('/').length <= 2);
+    if (!manifest) return 1;
+    try {
+      const text = await new Blob([await manifest.read()]).text();
+      const match = DENSITY_RE.exec(text);
+      return match ? Math.min(4, Math.max(1, Number(match[1]))) : 1;
+    } catch (error) {
+      return 1;
+    }
+  }
+
+  /** Reads the textures of a ZIP or JAR; the map carries the declared pixel density as `density`. */
   async function readZip(file, progress) {
     const entries = await TCA.zip.open(file);
     const textures = new Map();
+    textures.density = await declaredDensity(entries);
     const wanted = entries.map(e => [idFromPath(e.name), e]).filter(([id]) => id);
     let done = 0;
     for (const [id, entry] of wanted) {
@@ -62,9 +79,33 @@ TCA.assets = (() => {
     ids = [...set].sort();
   }
 
-  function addPack(name, textures) {
-    packs.push({ name, textures });
+  function addPack(name, textures, density = textures.density || 1) {
+    packs.push({ name, textures, density });
     rebuild();
+  }
+
+  /** Texture pixels per GUI pixel of a pack (2 for packs drawn in double resolution). */
+  function setDensity(index, density) {
+    if (packs[index]) packs[index].density = density;
+  }
+
+  /** Texture pixels per GUI pixel of a texture: the density of its pack, 1 for own designs. */
+  function density(id) {
+    const src = source(id);
+    return src && src.origin === 'pack' ? src.pack.density || 1 : 1;
+  }
+
+  /** Size of a texture in GUI pixels: its PNG size divided by the pixel density, or null while it loads. */
+  function guiSize(id) {
+    const png = size(id);
+    if (!png) return null;
+    const d = density(id);
+    return { w: Math.max(1, Math.round(png.w / d)), h: Math.max(1, Math.round(png.h / d)) };
+  }
+
+  /** Height a new element with this texture gets: 0 (the PNG height) at density 1, else the GUI height. */
+  function defaultHeight(id) {
+    return density(id) > 1 ? guiSize(id)?.h || 0 : 0;
   }
 
   function removePack(index) {
@@ -161,12 +202,12 @@ TCA.assets = (() => {
   }
 
   async function serializePacks() {
-    return packs.map(p => ({ name: p.name, entries: [...p.textures.entries()] }));
+    return packs.map(p => ({ name: p.name, density: p.density || 1, entries: [...p.textures.entries()] }));
   }
 
   function restorePacks(stored) {
     packs.length = 0;
-    for (const p of stored || []) packs.push({ name: p.name, textures: new Map(p.entries) });
+    for (const p of stored || []) packs.push({ name: p.name, density: p.density || 1, textures: new Map(p.entries) });
     rebuild();
   }
 
@@ -176,6 +217,6 @@ TCA.assets = (() => {
     setDesignsProvider(fn) { designsProvider = fn; },
     setOnLoaded(fn) { onLoaded = fn; },
     idFromPath, readZip, readFolder, addPack, removePack, movePack, rebuild,
-    source, has, url, image, load, invalidate, size, list, serializePacks, restorePacks
+    source, has, url, image, load, invalidate, size, list, serializePacks, restorePacks, setDensity, density, guiSize, defaultHeight
   };
 })();

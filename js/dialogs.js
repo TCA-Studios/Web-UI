@@ -688,7 +688,7 @@ TCA.dialogs = (() => {
     const p = pointOf(ev);
     const hit = hitAt(p);
     const target = hit && hit.type === 'body' ? d.body.find(b => b.uid === hit.uid && b.kind !== 'message') : null;
-    const size = TCA.assets.size(id) || { w: 16, h: 16 };
+    const size = TCA.assets.guiSize(id) || { w: 16, h: 16 };
     const asItem = target ? target.kind === 'item' : /(^|\/)(item|items)\//.test(id.split(':')[1] || '') || (size.w <= 16 && size.h <= 16);
     let uid = target ? target.uid : null;
     change(() => {

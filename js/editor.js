@@ -156,11 +156,12 @@ TCA.editor = (() => {
     if (hit) {
       app().select({ type: hit.type, uid: hit.element.uid });
       const el = hit.element;
+      const graphic = hit.type === 'slot' && !ev.altKey ? buttonRect(el) : null;
       drag = {
-        hit, start: p, moved: false, alt: ev.altKey, rect: { ...hit.rect }, guides: null,
-        targets: hit.type === 'slot' ? null : snapTargets(screen, hit),
+        hit, start: p, moved: false, alt: ev.altKey, free: !!graphic, rect: { ...(graphic || hit.rect) }, guides: null,
+        targets: hit.type === 'slot' && !graphic ? null : snapTargets(screen, hit),
         orig: hit.type === 'layer' ? { x: el.offsetX, y: el.offsetY }
-          : hit.type === 'slot' ? { x: el.offsetX, y: el.offsetY, slot: el.slot }
+          : hit.type === 'slot' ? { x: el.offsetX, y: el.offsetY, slot: el.slot, graphic }
           : { x: el.x, y: el.y }
       };
       ev.preventDefault();
@@ -168,6 +169,51 @@ TCA.editor = (() => {
       const slot = M.slotAt(p.x, p.y, screen.rows);
       app().select(slot >= 0 ? { type: 'emptySlot', slot } : { type: 'screen' });
     }
+  }
+
+  /** Where the button graphic of a slot sits (container pixels), or null when the slot shows no button. */
+  function buttonRect(slot) {
+    const rs = M.resolveSlot(slot, M.previewState(slot));
+    if (!rs.button) return null;
+    const size = R.displaySize(rs.button, rs.buttonHeight) || { w: rs.buttonHeight, h: rs.buttonHeight };
+    return { x: M.slotX(slot.slot) + slot.offsetX, y: M.slotY(slot.slot) + slot.offsetY, w: size.w, h: size.h };
+  }
+
+  /**
+   * The click slots of a button graphic at `rect`: every slot whose centre lies on the graphic. The top left one is the
+   * slot of the button, the others are its span. A graphic that covers no centre belongs to the slot under its centre.
+   */
+  function slotsUnder(rect, rows) {
+    const columns = [];
+    const lines = [];
+    for (let c = 0; c < M.COLUMNS; c++) {
+      const cx = 7 + c * 18 + 9;
+      if (cx >= rect.x && cx < rect.x + rect.w) columns.push(c);
+    }
+    for (let r = 0; r < rows; r++) {
+      const cy = 17 + r * 18 + 9;
+      if (cy >= rect.y && cy < rect.y + rect.h) lines.push(r);
+    }
+    if (columns.length && lines.length) return { slot: lines[0] * M.COLUMNS + columns[0], spanX: columns.length, spanY: lines.length };
+    const slot = M.slotAt(rect.x + rect.w / 2, rect.y + rect.h / 2, rows);
+    return slot >= 0 ? { slot, spanX: 1, spanY: 1 } : null;
+  }
+
+  /**
+   * Moves a button graphic freely and lets the slot grid decide where it can be clicked: slot, span and offset follow
+   * the graphic. Refused when the graphic would cover a slot another button or item of the layer already uses.
+   */
+  function moveButton(d, dx, dy, rows) {
+    const el = d.hit.element;
+    const rect = { ...d.orig.graphic, x: d.orig.graphic.x + dx, y: d.orig.graphic.y + dy };
+    const under = slotsUnder(rect, rows);
+    if (!under) return false;
+    if (!fits(d.hit.layer, { ...el, spanX: under.spanX, spanY: under.spanY }, under.slot, rows, el)) return false;
+    const offsetX = rect.x - M.slotX(under.slot);
+    const offsetY = rect.y - M.slotY(under.slot);
+    if (el.slot === under.slot && el.spanX === under.spanX && el.spanY === under.spanY && el.offsetX === offsetX && el.offsetY === offsetY) return false;
+    Object.assign(el, under, { offsetX, offsetY });
+    return true;
   }
 
   /**
@@ -232,7 +278,7 @@ TCA.editor = (() => {
         else app().requestRender();
         return;
       }
-      if (drag.hit.type !== 'slot') ({ dx, dy } = snap(drag, dx, dy, ev.ctrlKey || ev.metaKey));
+      if (drag.hit.type !== 'slot' || drag.free) ({ dx, dy } = snap(drag, dx, dy, ev.ctrlKey || ev.metaKey));
       if (apply(drag, dx, dy, p)) app().changed({ quick: true });
       else app().requestRender();
       return;
@@ -267,6 +313,7 @@ TCA.editor = (() => {
       return true;
     }
     if (d.hit.type === 'slot') {
+      if (d.free) return moveButton(d, dx, dy, screen.rows);
       if (d.alt) {
         el.offsetX = d.orig.x + dx;
         el.offsetY = d.orig.y + dy;
@@ -294,12 +341,15 @@ TCA.editor = (() => {
     return set;
   }
 
-  /** Whether a slot (with its span) can move to `target` without leaving the container or covering another slot. */
-  function fits(layer, slot, target, rows) {
+  /**
+   * Whether a slot (with its span) can move to `target` without leaving the container or covering another slot.
+   * `except` is the slot entry itself when `slot` is a changed copy of it.
+   */
+  function fits(layer, slot, target, rows, except = slot) {
     const moved = { ...slot, slot: target };
     const covered = M.coveredSlots(moved, rows);
     if (covered.length !== (slot.spanX || 1) * (slot.spanY || 1) - 1) return false;
-    const taken = occupied(layer, slot, rows);
+    const taken = occupied(layer, except, rows);
     return !taken.has(target) && !covered.some(n => taken.has(n));
   }
 
@@ -386,7 +436,9 @@ TCA.editor = (() => {
     app().commit(() => {
       if (found.type === 'layer') { el.offsetX += ax * step; el.offsetY += ay * step; }
       else if (found.type === 'slot' && ev.altKey) { el.offsetX += ax * step; el.offsetY += ay * step; }
-      else if (found.type === 'slot') {
+      else if (found.type === 'slot' && buttonRect(el)) {
+        moveButton({ hit: found, orig: { graphic: buttonRect(el) } }, ax * step, ay * step, screen.rows);
+      } else if (found.type === 'slot') {
         const target = el.slot + ax + ay * 9;
         const sameRow = ay !== 0 || Math.floor(target / 9) === Math.floor(el.slot / 9);
         if (target >= 0 && target < screen.rows * 9 && sameRow && fits(found.layer, el, target, screen.rows)) el.slot = target;
@@ -407,7 +459,7 @@ TCA.editor = (() => {
     }
     if (hover) parts.push(describe(hover));
     else if (pointer && M.inventorySlotAt(pointer.x, pointer.y, screen.rows)) parts.push('Spielerinventar (gehört dem Spieler, TCA-UI belegt es nicht)');
-    parts.push('Ziehen verschiebt und rastet ein (Strg = frei) · Ecken ziehen ändert die Größe · Alt+Ziehen verschiebt den Button im Slot · Pfeiltasten ±1, Shift ±10 · Entf löscht · Strg+D dupliziert');
+    parts.push('Ziehen verschiebt und rastet ein (Strg = frei) · Ecken ziehen ändert die Größe · Buttons frei verschieben, die Klick-Slots folgen dem Raster (Alt = nur die Grafik) · Pfeiltasten ±1, Shift ±10 · Entf löscht · Strg+D dupliziert');
     bar.innerHTML = parts.map(p => `<span>${p.replace(/</g, '&lt;')}</span>`).join('');
   }
 
@@ -438,6 +490,10 @@ TCA.editor = (() => {
     const design = app().state.project.designs.find(d => d.id === id);
     const blueprint = design && design.blueprint;
     if (blueprint && blueprint.kind === 'button') return { height: blueprint.rows * 18, spanX: blueprint.columns, spanY: blueprint.rows };
+    if (TCA.assets.density(id) > 1) {
+      const gui = TCA.assets.guiSize(id) || size;
+      return { height: gui.h, spanX: Math.max(1, Math.round(gui.w / 18)), spanY: Math.max(1, Math.round(gui.h / 18)) };
+    }
     const height = size.h % 18 === 0 ? 18 : size.h;
     const width = Math.round(size.w * height / size.h);
     return { height, spanX: Math.max(1, Math.round(width / 18)), spanY: Math.max(1, Math.round(height / 18)) };
@@ -446,10 +502,11 @@ TCA.editor = (() => {
   /** What a drop at `p` does: item, button, a new layer or part, or nothing (`inventory`: the player's slots). */
   function classify(id, p, mode) {
     const screen = app().screen();
-    const size = TCA.assets.size(id) || { w: 16, h: 16 };
+    const png = TCA.assets.size(id) || { w: 16, h: 16 };
+    const size = TCA.assets.guiSize(id) || png;
     const slot = M.slotAt(p.x, p.y, screen.rows);
     const inventory = slot < 0 ? M.inventorySlotAt(p.x, p.y, screen.rows) : null;
-    const geometry = buttonGeometry(id, size);
+    const geometry = buttonGeometry(id, png);
     const fitsButton = geometry.spanX <= 9 && geometry.spanY <= 6;
     let kind = mode;
     if (mode === 'auto') {
@@ -604,6 +661,7 @@ TCA.editor = (() => {
         const found = sel.uid ? M.find(screen, sel.uid) : null;
         const layer = found ? found.layer : screen.layers[0];
         const part = M.newPart(id, Math.round(p.x - layer.offsetX - size.w / 2), Math.round(p.y - layer.offsetY - size.h / 2));
+        part.height = TCA.assets.defaultHeight(id);
         layer.parts.push(part);
         selection = { type: 'part', uid: part.uid };
         return;
@@ -613,12 +671,13 @@ TCA.editor = (() => {
         background.texture = id;
         background.offsetX = 0;
         background.offsetY = 0;
-        background.height = size.w > 176 && size.w % 176 === 0 ? size.h * 176 / size.w : 0;
+        background.height = TCA.assets.density(id) > 1 ? size.h : size.w > 176 && size.w % 176 === 0 ? size.h * 176 / size.w : 0;
         selection = { type: 'layer', uid: background.uid };
         return;
       }
       const layer = M.newLayer(M.uniqueName(M.baseName(id), screen.layers.map(l => l.id)), 'CONTENT', 0);
       layer.texture = id;
+      layer.height = TCA.assets.defaultHeight(id);
       layer.offsetX = Math.round(p.x - size.w / 2);
       layer.offsetY = Math.round(p.y - size.h / 2);
       insertLayer(screen, layer);
