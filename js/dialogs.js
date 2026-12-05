@@ -32,6 +32,11 @@ TCA.dialogs = (() => {
   let sel = { type: 'dialog' };
   let hits = [];
   let hover = null;
+  let scroll = 0;
+  let maxScroll = 0;
+  let resizing = null;
+  let scrolledDialog = null;
+  const HANDLE = 4;
 
   const dialog = () => app().dialog();
 
@@ -40,6 +45,9 @@ TCA.dialogs = (() => {
     ctx = canvas.getContext('2d');
     canvas.addEventListener('pointerdown', onDown);
     canvas.addEventListener('pointermove', onMove);
+    window.addEventListener('pointermove', onDrag);
+    window.addEventListener('pointerup', onUp);
+    canvas.addEventListener('wheel', onWheel, { passive: false });
     canvas.addEventListener('pointerleave', () => { hover = null; draw(); });
     $('dialogScreenSize').addEventListener('change', draw);
     $('dialogZoom').addEventListener('change', draw);
@@ -54,7 +62,8 @@ TCA.dialogs = (() => {
       h('div', { class: 'sub-title', text: 'Hinzufügen' }),
       button('+ Text', 'Absatz mit Text (message)', () => addBody('message')),
       button('+ Item', 'Item mit Beschreibung (item)', () => addBody('item')),
-      button('+ Bild', 'Eigene Textur als Bild (image, über DialogImage)', () => addBody('image')),
+      button('+ Bild', 'Eigene Textur als Bild in eigener Zeile (image, über DialogImage)', () => addBody('image')),
+      button('+ Hintergrund', 'Textur hinter Texten, Items und Eingaben (DialogImage mit background = true); nimmt die in der Bibliothek markierte Textur', addBackground),
       button('+ Textfeld', 'Eingabe von Text (text)', () => addInput('text')),
       button('+ Häkchen', 'Ja/Nein-Feld (bool)', () => addInput('bool')),
       button('+ Schieberegler', 'Zahl zwischen min und max (number)', () => addInput('number')),
@@ -110,6 +119,31 @@ TCA.dialogs = (() => {
 
   function prefix(d) {
     return M.keyPrefix(d.id);
+  }
+
+  /**
+   * Adds a background image at the top, with the texture marked in the library. A texture 2, 3 or 4 times as wide as a
+   * container (a pack in higher pixel density) gets the matching smaller height.
+   */
+  function addBackground() {
+    const d = dialog();
+    if (!d) return;
+    const existing = d.body.find(b => b.kind === 'image' && b.background);
+    if (existing) { select({ type: 'body', uid: existing.uid }); app().toast('Der Dialog hat schon einen Hintergrund; die Textur änderst du im Inspektor.'); return; }
+    const b = M.newDialogBody('image');
+    b.background = true;
+    const pick = app().state.libraryPick;
+    if (pick) {
+      b.texture = pick;
+      const gui = TCA.assets.guiSize(pick);
+      if (gui) {
+        const factor = [2, 3, 4].find(k => Math.abs(gui.w - k * 176) <= 2) || 1;
+        b.height = Math.min(256, Math.round(gui.h / factor));
+      }
+    }
+    change(() => d.body.unshift(b), true);
+    select({ type: 'body', uid: b.uid });
+    app().toast(pick ? `Hintergrund ${pick} eingefügt (Höhe ${b.height}).` : 'Hintergrund eingefügt: wähle im Inspektor die Textur (oder markiere vorher eine in der Bibliothek).');
   }
 
   function addBody(kind) {
@@ -501,6 +535,7 @@ TCA.dialogs = (() => {
   function draw() {
     const d = dialog();
     if (!canvas || !d || app().state.tab !== 'dialog') return;
+    if (scrolledDialog !== d.uid) { scrolledDialog = d.uid; scroll = 0; }
     const size = screenSize();
     const zoom = Number($('dialogZoom').value) || 2;
     const dpr = window.devicePixelRatio || 1;
@@ -532,8 +567,29 @@ TCA.dialogs = (() => {
     hits.push({ type: 'dialog', uid: null, rect: { x: title.x - 4, y: 8, w: title.w + 8, h: 16 } });
 
     const project = app().state.project;
-    let y = HEADER + 8;
     const cx = Math.floor(W / 2);
+    const buttonAt = (b, x, by) => {
+      button(label(b.labelKey, b.labelPreview), x, by, b.width, hover && hover.uid === b.uid);
+      hits.push({ type: 'button', uid: b.uid, rect: { x: x - 1, y: by - 1, w: b.width + 2, h: 22 } });
+    };
+    const footerY = H - FOOTER + 7;
+    if (d.type === 'notice' && d.buttons[0]) buttonAt(d.buttons[0], cx - Math.floor(d.buttons[0].width / 2), footerY);
+    else if (d.type === 'confirm' && d.buttons.length >= 2) {
+      const [yes, no] = d.buttons;
+      const total = yes.width + 8 + no.width;
+      buttonAt(yes, cx - Math.floor(total / 2), footerY);
+      buttonAt(no, cx - Math.floor(total / 2) + yes.width + 8, footerY);
+    } else if (d.type === 'actions' && d.exit) buttonAt(d.exit, cx - Math.floor(d.exit.width / 2), footerY);
+
+    const areaTop = HEADER;
+    const areaBottom = H - FOOTER;
+    const firstBodyHit = hits.length;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, areaTop, W, areaBottom - areaTop);
+    ctx.clip();
+    ctx.translate(0, -scroll);
+    let y = HEADER + 8;
     for (const b of d.body) {
       if (b.kind === 'image') {
         const img = b.texture ? TCA.assets.image(b.texture) : null;
@@ -545,7 +601,7 @@ TCA.dialogs = (() => {
           ctx.fillRect(x, y, w, b.height);
         }
         const hgt = Math.ceil(b.height / 9) * 9;
-        hits.push({ type: 'body', uid: b.uid, rect: { x: x - 2, y: y - 2, w: w + 4, h: (b.background ? 9 : hgt) + 4 } });
+        hits.push({ type: 'body', uid: b.uid, rect: { x: x - 2, y: y - 2, w: w + 4, h: (b.background ? 9 : hgt) + 4 }, image: { x, y, w, h: b.height } });
         y += (b.background ? 9 : hgt) + SPACING;
       } else if (b.kind === 'item') {
         const desc = b.descriptionKey ? label(b.descriptionKey, b.descriptionPreview) : '';
@@ -629,18 +685,7 @@ TCA.dialogs = (() => {
       y += SPACING;
     }
 
-    const buttonAt = (b, x, by) => {
-      button(label(b.labelKey, b.labelPreview), x, by, b.width, hover && hover.uid === b.uid);
-      hits.push({ type: 'button', uid: b.uid, rect: { x: x - 1, y: by - 1, w: b.width + 2, h: 22 } });
-    };
-    const footerY = H - FOOTER + 7;
-    if (d.type === 'notice' && d.buttons[0]) buttonAt(d.buttons[0], cx - Math.floor(d.buttons[0].width / 2), footerY);
-    else if (d.type === 'confirm' && d.buttons.length >= 2) {
-      const [yes, no] = d.buttons;
-      const total = yes.width + 8 + no.width;
-      buttonAt(yes, cx - Math.floor(total / 2), footerY);
-      buttonAt(no, cx - Math.floor(total / 2) + yes.width + 8, footerY);
-    } else if (d.type === 'actions') {
+    if (d.type === 'actions') {
       const columns = Math.max(1, d.columns);
       for (let i = 0; i < d.buttons.length; i += columns) {
         const row = d.buttons.slice(i, i + columns);
@@ -649,10 +694,31 @@ TCA.dialogs = (() => {
         for (const b of row) { buttonAt(b, x, y); x += b.width + 2; }
         y += 22;
       }
-      if (d.exit) buttonAt(d.exit, cx - Math.floor(d.exit.width / 2), footerY);
     }
-    if (y > H - FOOTER) {
-      TCA.font.draw(ctx, '▼ Inhalt länger als der Bildschirm: im Spiel scrollt er', 4, H - FOOTER - 10, { color: '#FF8080' });
+    ctx.restore();
+
+    // Body hits move with the scroll offset; those outside the scroll area cannot be clicked.
+    const bodyHits = hits.splice(firstBodyHit);
+    for (const hit of bodyHits) {
+      hit.rect = { ...hit.rect, y: hit.rect.y - scroll };
+      if (hit.image) hit.image = { ...hit.image, y: hit.image.y - scroll };
+      const top = Math.max(hit.rect.y, areaTop);
+      const bottom = Math.min(hit.rect.y + hit.rect.h, areaBottom);
+      if (bottom > top) hits.push({ ...hit, rect: { ...hit.rect, y: top, h: bottom - top } });
+    }
+    maxScroll = Math.max(0, y - areaBottom + 4);
+    if (scroll > maxScroll) { scroll = maxScroll; draw(); return; }
+    if (maxScroll > 0) {
+      const track = areaBottom - areaTop;
+      const thumb = Math.max(12, Math.round(track * track / (track + maxScroll)));
+      const thumbY = areaTop + Math.round((track - thumb) * scroll / maxScroll);
+      ctx.fillStyle = 'rgba(0,0,0,0.5)';
+      ctx.fillRect(W - 6, areaTop, 6, track);
+      ctx.fillStyle = '#C0C0C0';
+      ctx.fillRect(W - 6, thumbY, 6, thumb);
+      ctx.fillStyle = '#808080';
+      ctx.fillRect(W - 1, thumbY, 1, thumb);
+      ctx.fillRect(W - 6, thumbY + thumb - 1, 6, 1);
     }
 
     const selected = hits.find(x => (sel.uid ? x.uid === sel.uid : x.type === 'dialog'));
@@ -668,7 +734,17 @@ TCA.dialogs = (() => {
     };
     if (hover && (!selected || hover.uid !== selected.uid)) frame(hover.rect, '#ffffff66', true);
     if (selected) frame(selected.rect, '#4fb3ff', false);
-    $('dialogStatus').textContent = `${W} × ${H} GUI-Pixel · ${d.body.length} Inhalte, ${d.inputs.length} Eingaben, ${d.buttons.length} Buttons · Klick wählt aus, Entf löscht, Pfeil hoch/runter ändert die Reihenfolge`;
+    const handle = imageHandle();
+    if (handle) {
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#4fb3ff';
+      ctx.lineWidth = 1 * dpr;
+      ctx.fillRect(Math.round(handle.x * s), Math.round(handle.y * s), Math.round(handle.w * s), Math.round(handle.h * s));
+      ctx.strokeRect(Math.round(handle.x * s), Math.round(handle.y * s), Math.round(handle.w * s), Math.round(handle.h * s));
+    }
+    $('dialogStatus').textContent = `${W} × ${H} GUI-Pixel · ${d.body.length} Inhalte, ${d.inputs.length} Eingaben, ${d.buttons.length} Buttons` +
+      (maxScroll ? ` · Inhalt ${maxScroll} px länger als der Bildschirm: Mausrad scrollt (im Spiel genauso)` : '') +
+      ' · Klick wählt aus, Bild-Griff ändert die Größe, Entf löscht, Pfeil hoch/runter ändert die Reihenfolge';
   }
 
   function pointOf(ev) {
@@ -714,14 +790,63 @@ TCA.dialogs = (() => {
       : custom ? `${id} ist als Custom Item ${custom.id} im Dialog. Es erscheint 16 × 16 groß; registriere das Item (Registrierung.txt).` : `${id} ist im Dialog.`);
   }
 
+  /** The resize handle of the selected image (bottom right corner), in GUI pixels, or null. */
+  function imageHandle() {
+    const hit = sel.uid ? hits.find(x => x.uid === sel.uid && x.image) : null;
+    if (!hit) return null;
+    const r = hit.image;
+    return { x: r.x + r.w - HANDLE / 2, y: r.y + r.h - HANDLE / 2, w: HANDLE, h: HANDLE };
+  }
+
   function onDown(ev) {
     $('dialogWrap').focus({ preventScroll: true });
-    const hit = hitAt(pointOf(ev));
+    const p = pointOf(ev);
+    const handle = imageHandle();
+    if (handle && p.x >= handle.x - 1 && p.y >= handle.y - 1 && p.x < handle.x + handle.w + 1 && p.y < handle.y + handle.h + 1) {
+      const b = find(dialog(), sel.uid)?.element;
+      if (b) {
+        resizing = { b, start: p, height: b.height, began: false };
+        ev.preventDefault();
+        return;
+      }
+    }
+    const hit = hitAt(p);
     select(hit && hit.uid ? { type: hit.type, uid: hit.uid } : { type: 'dialog' });
   }
 
+  /** Dragging the handle changes the height of the image (1 to 256 px, the largest glyph); the width follows. */
+  function onDrag(ev) {
+    if (!resizing) return;
+    const p = pointOf(ev);
+    const next = Math.max(1, Math.min(256, Math.round(resizing.height + (p.y - resizing.start.y))));
+    if (next === resizing.b.height) return;
+    if (!resizing.began) { app().beginChange(); resizing.began = true; }
+    resizing.b.height = next;
+    draw();
+  }
+
+  function onUp() {
+    if (!resizing) return;
+    const done = resizing;
+    resizing = null;
+    if (done.began) {
+      app().changed({});
+      if (done.b.height === 256) app().toast('256 px ist die größte Höhe: Minecraft-Schriftzeichen können nicht höher sein.');
+    }
+  }
+
+  function onWheel(ev) {
+    if (!maxScroll) return;
+    ev.preventDefault();
+    scroll = Math.max(0, Math.min(maxScroll, scroll + Math.sign(ev.deltaY) * 18));
+    draw();
+  }
+
   function onMove(ev) {
-    const hit = hitAt(pointOf(ev));
+    const p = pointOf(ev);
+    const handle = imageHandle();
+    canvas.style.cursor = handle && p.x >= handle.x - 1 && p.y >= handle.y - 1 && p.x < handle.x + handle.w + 1 && p.y < handle.y + handle.h + 1 ? 'nwse-resize' : '';
+    const hit = hitAt(p);
     if (hit !== hover && (!hit || !hover || hit.uid !== hover.uid)) { hover = hit; draw(); }
   }
 

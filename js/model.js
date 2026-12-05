@@ -77,7 +77,7 @@ TCA.model = (() => {
 
   function newLayer(id, kind = 'CONTENT', z = 0) {
     return {
-      uid: uid(), id, kind, z, texture: '', offsetX: 0, offsetY: 0, height: 0, visible: true,
+      uid: uid(), id, kind, z, texture: '', offsetX: 0, offsetY: 0, height: 0, width: 0, visible: true,
       initialState: '', states: [], parts: [], slots: [], texts: [],
       editorHidden: false, locked: false, previewState: '', collapsed: false
     };
@@ -85,7 +85,7 @@ TCA.model = (() => {
 
   function newSlot(slot) {
     return {
-      uid: uid(), slot, item: '', button: '', buttonHeight: 18, offsetX: 0, offsetY: 0, spanX: 1, spanY: 1,
+      uid: uid(), slot, item: '', button: '', buttonHeight: 18, buttonWidth: 0, offsetX: 0, offsetY: 0, spanX: 1, spanY: 1,
       clickable: true, hover: true, action: { type: 'none', value: '' },
       states: [], initialState: '', previewState: ''
     };
@@ -99,7 +99,7 @@ TCA.model = (() => {
   }
 
   function newPart(texture, x = 0, y = 0) {
-    return { uid: uid(), type: 'part', id: '', texture, x, y, height: 0, visible: true };
+    return { uid: uid(), type: 'part', id: '', texture, x, y, height: 0, width: 0, visible: true };
   }
 
   function newTiles(columns, tileRows, assets, width = 0, height = 0) {
@@ -244,7 +244,7 @@ TCA.model = (() => {
 
   /** Effective values of a layer in a state; unset state values fall back to the base values. */
   function resolveLayer(layer, stateName) {
-    const result = { texture: layer.texture, offsetX: layer.offsetX, offsetY: layer.offsetY, height: layer.height, visible: layer.visible };
+    const result = { texture: layer.texture, offsetX: layer.offsetX, offsetY: layer.offsetY, height: layer.height, width: layer.width || 0, visible: layer.visible };
     const state = stateName ? layer.states.find(s => s.name === stateName) : null;
     if (state) {
       if (state.texture) result.texture = state.texture;
@@ -278,7 +278,7 @@ TCA.model = (() => {
 
   /** Effective values of a slot in a state. */
   function resolveSlot(slot, stateName) {
-    const result = { item: slot.item, button: slot.button, buttonHeight: slot.buttonHeight, offsetX: slot.offsetX, offsetY: slot.offsetY, clickable: slot.clickable };
+    const result = { item: slot.item, button: slot.button, buttonHeight: slot.buttonHeight, buttonWidth: slot.buttonWidth || 0, offsetX: slot.offsetX, offsetY: slot.offsetY, clickable: slot.clickable };
     const state = stateName ? slot.states.find(s => s.name === stateName) : null;
     if (state) {
       if (state.item) result.item = state.item;

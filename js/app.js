@@ -440,7 +440,13 @@ TCA.app = (() => {
   // ---------- code tab ----------
 
   /** What the code tab exports: everything, or only the current document of the last editor tab. */
+  /** What the code tab and the export cover; stretched textures are replaced by their stretched copies. */
   function exportSet() {
+    const set = rawExportSet();
+    return { ...set, screens: TCA.stretch.apply(set.screens) };
+  }
+
+  function rawExportSet() {
     const p = state.project;
     if ($('codeAllScreens').checked) return { screens: p.screens, dialogs: p.dialogs, cursors: p.cursors };
     const kind = state.lastKind;
@@ -449,6 +455,12 @@ TCA.app = (() => {
       dialogs: kind === 'dialogs' && dialog() ? [dialog()] : [],
       cursors: kind === 'cursors' && cursor() ? [cursor()] : []
     };
+  }
+
+  /** Loads every texture of the export so stretched copies and tile plans can be made. */
+  async function loadExportTextures() {
+    const raw = rawExportSet();
+    await Promise.all(TCA.codegen.usedTextures(state.project, raw.screens, raw.cursors, raw.dialogs).map(id => TCA.assets.load(id)));
   }
 
   function exportScreens() {
@@ -501,8 +513,8 @@ TCA.app = (() => {
   }
 
   /**
-   * Resource pack files of an export: own designs and the tiles of every texture over 256 px. Large designs are only
-   * written as tiles; the whole image stays in the project file.
+   * Resource pack files of an export: own designs, stretched copies and the tiles of every texture over 256 px. Large
+   * textures are only written as tiles; the whole image stays in the project file.
    */
   async function resourceFiles(prefix, screens, cursors = [], dialogs = []) {
     const project = state.project;
@@ -516,6 +528,10 @@ TCA.app = (() => {
       out.push({ name: `${prefix}${ns}/textures/${path}.png`, data: blob });
     };
     for (const plan of TCA.codegen.splitTextures(project, screens, dialogs)) for (const tile of await TCA.tiling.cut(plan)) put(tile.id, tile.blob);
+    for (const id of TCA.codegen.usedTextures(project, screens, cursors, dialogs)) {
+      const entry = TCA.assets.derived(id);
+      if (entry && !TCA.tiling.isBig(entry)) put(id, await (await fetch(entry.dataUrl)).blob());
+    }
     for (const design of project.designs) {
       if (TCA.tiling.isBig({ w: design.w, h: design.h })) {
         const plan = TCA.tiling.plan(design.id);
@@ -528,6 +544,7 @@ TCA.app = (() => {
   }
 
   async function exportAll() {
+    await loadExportTextures();
     const set = exportSet();
     const screens = set.screens;
     const resources = await resourceFiles('resourcepack/assets/', screens, set.cursors, set.dialogs);
@@ -544,6 +561,7 @@ TCA.app = (() => {
   }
 
   async function exportDesigns() {
+    await loadExportTextures();
     const screens = exportScreens();
     const resources = await resourceFiles('assets/', screens);
     if (!resources.length) { toast('Es gibt noch keine eigenen Designs oder großen Texturen.'); return; }

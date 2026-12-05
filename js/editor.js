@@ -16,7 +16,7 @@ TCA.editor = (() => {
   let pointer = null;
   let draggingId = null;
   const ITEM_PATH = /(^|\/)(item|items|block|blocks|icon|icons)\//;
-  const HANDLE_CURSOR = { nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize' };
+  const HANDLE_CURSOR = { nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize', e: 'ew-resize', w: 'ew-resize', n: 'ns-resize', s: 'ns-resize' };
 
   const app = () => TCA.app;
   const view = () => TCA.app.state.view;
@@ -76,7 +76,8 @@ TCA.editor = (() => {
 
   /**
    * The selected element when its size can be changed, with the rectangle the handles sit on: textures of layers and
-   * parts (all corners, the aspect ratio stays because Minecraft scales glyphs by height) and slot buttons (bottom right).
+   * parts and slot buttons. Corners keep the aspect ratio, edge handles change only the width or only the height (the
+   * export then writes a stretched copy). Tile grids only get corners.
    */
   function resizeTarget() {
     const sel = app().state.selection;
@@ -87,10 +88,11 @@ TCA.editor = (() => {
     if (hit.type === 'slot') {
       const rs = M.resolveSlot(el, M.previewState(el));
       if (!rs.button) return null;
-      const size = R.displaySize(rs.button, rs.buttonHeight) || { w: rs.buttonHeight, h: rs.buttonHeight };
-      return { hit, corners: ['se'], rect: { x: M.slotX(el.slot) + rs.offsetX, y: M.slotY(el.slot) + rs.offsetY, w: size.w, h: size.h } };
+      const size = R.displaySize(rs.button, rs.buttonHeight, rs.buttonWidth) || { w: rs.buttonWidth || rs.buttonHeight, h: rs.buttonHeight };
+      return { hit, corners: ['se', 'e', 's'], rect: { x: M.slotX(el.slot) + rs.offsetX, y: M.slotY(el.slot) + rs.offsetY, w: size.w, h: size.h } };
     }
-    if (hit.type === 'layer' || hit.type === 'part') return { hit, corners: ['nw', 'ne', 'sw', 'se'], rect: hit.rect };
+    if (hit.type === 'part' && el.type === 'tiles') return { hit, corners: ['nw', 'ne', 'sw', 'se'], rect: hit.rect };
+    if (hit.type === 'layer' || hit.type === 'part') return { hit, corners: ['nw', 'ne', 'sw', 'se', 'n', 'e', 's', 'w'], rect: hit.rect };
     return null;
   }
 
@@ -101,8 +103,8 @@ TCA.editor = (() => {
     const r = target.rect;
     const reach = 6 / view().zoom;
     for (const c of target.corners) {
-      const x = r.x + (c.includes('e') ? r.w : 0);
-      const y = r.y + (c.includes('s') ? r.h : 0);
+      const x = r.x + (c.includes('e') ? r.w : c.includes('w') ? 0 : r.w / 2);
+      const y = r.y + (c.includes('s') ? r.h : c.includes('n') ? 0 : r.h / 2);
       if (Math.abs(p.x - x) <= reach && Math.abs(p.y - y) <= reach) return { target, corner: c };
     }
     return null;
@@ -175,7 +177,7 @@ TCA.editor = (() => {
   function buttonRect(slot) {
     const rs = M.resolveSlot(slot, M.previewState(slot));
     if (!rs.button) return null;
-    const size = R.displaySize(rs.button, rs.buttonHeight) || { w: rs.buttonHeight, h: rs.buttonHeight };
+    const size = R.displaySize(rs.button, rs.buttonHeight, rs.buttonWidth) || { w: rs.buttonWidth || rs.buttonHeight, h: rs.buttonHeight };
     return { x: M.slotX(slot.slot) + slot.offsetX, y: M.slotY(slot.slot) + slot.offsetY, w: size.w, h: size.h };
   }
 
@@ -274,7 +276,13 @@ TCA.editor = (() => {
         drag.moved = true;
       }
       if (drag.resize) {
-        if (resize(drag, p, ev.ctrlKey || ev.metaKey)) app().changed({ quick: true });
+        if (resize(drag, p, ev.ctrlKey || ev.metaKey)) {
+          if (drag.hit.type === 'slot') {
+            const graphic = buttonRect(drag.hit.element);
+            if (graphic) moveButton({ hit: drag.hit, orig: { graphic } }, 0, 0, app().screen().rows);
+          }
+          app().changed({ quick: true });
+        }
         else app().requestRender();
         return;
       }
@@ -358,6 +366,7 @@ TCA.editor = (() => {
    * that divide by their columns and rows; the moving edge snaps like a move does (Ctrl = free).
    */
   function resize(d, p, free) {
+    if (d.resize.length === 1) return resizeEdge(d, p, free);
     const r = d.rect;
     const corner = d.resize;
     const el = d.hit.element;
@@ -383,12 +392,14 @@ TCA.editor = (() => {
     const dx = corner.includes('w') ? r.w - width : 0;
     const dy = corner.includes('n') ? r.h - height : 0;
     if (type === 'slot') {
-      if (el.buttonHeight === height) return false;
+      if (el.buttonHeight === height && !el.buttonWidth) return false;
       el.buttonHeight = height;
+      el.buttonWidth = el.buttonWidth ? width : 0;
       return true;
     }
     if (type === 'layer') {
       el.height = height;
+      if (el.width) el.width = width;
       el.offsetX = d.orig.x + dx;
       el.offsetY = d.orig.y + dy;
       return true;
@@ -396,9 +407,53 @@ TCA.editor = (() => {
     if (el.type === 'tiles') {
       el.width = width;
       el.height = height;
-    } else el.height = height;
+    } else {
+      el.height = height;
+      if (el.width) el.width = width;
+    }
     el.x = d.orig.x + dx;
     el.y = d.orig.y + dy;
+    return true;
+  }
+
+  /**
+   * Edge handles: only the width (e/w) or only the height (n/s) changes, the other side stays where it is. A width that
+   * matches the aspect ratio again goes back to 0 (no stretched copy needed).
+   */
+  function resizeEdge(d, p, free) {
+    const r = d.rect;
+    const edge = d.resize;
+    const el = d.hit.element;
+    const type = d.hit.type;
+    const horizontal = edge === 'e' || edge === 'w';
+    const anchor = edge === 'e' ? r.x : edge === 'w' ? r.x + r.w : edge === 's' ? r.y : r.y + r.h;
+    let pos = horizontal ? p.x : p.y;
+    d.guides = null;
+    if (!free && d.targets) {
+      const threshold = Math.max(1.5, 8 / view().zoom);
+      let best = null;
+      for (const t of horizontal ? d.targets.xs : d.targets.ys) if (Math.abs(t - pos) <= threshold && (!best || Math.abs(t - pos) < best.dist)) best = { dist: Math.abs(t - pos), t };
+      if (best) { pos = best.t; d.guides = horizontal ? { xs: [best.t], ys: [] } : { xs: [], ys: [best.t] }; }
+    }
+    const max = horizontal ? 1024 : type === 'slot' ? 256 : 512;
+    const length = Math.max(1, Math.min(max, Math.round(Math.abs(pos - anchor))));
+    const texture = type === 'slot' ? M.resolveSlot(el, M.previewState(el)).button : el.texture;
+    const key = type === 'slot' ? { h: 'buttonHeight', w: 'buttonWidth' } : { h: 'height', w: 'width' };
+    let width = horizontal ? length : Math.round(r.w);
+    const height = horizontal ? Math.round(r.h) : length;
+    if (!TCA.stretch.isStretched(texture, width, height)) width = 0;
+    if (el[key.h] === height && (el[key.w] || 0) === width) return false;
+    el[key.h] = height;
+    el[key.w] = width;
+    const dx = edge === 'w' ? r.w - length : 0;
+    const dy = edge === 'n' ? r.h - length : 0;
+    if (type === 'layer') {
+      el.offsetX = d.orig.x + dx;
+      el.offsetY = d.orig.y + dy;
+    } else if (type === 'part') {
+      el.x = d.orig.x + dx;
+      el.y = d.orig.y + dy;
+    }
     return true;
   }
 

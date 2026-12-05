@@ -61,14 +61,14 @@ TCA.validate = (() => {
       if (!M.NAME_RE.test(layer.id)) add('error', `Layer-ID „${layer.id}“: nur Kleinbuchstaben, Ziffern und _ . -`, target);
       if (layerIds.has(layer.id)) add('error', `Layer-ID ${layer.id} ist doppelt.`, target);
       layerIds.add(layer.id);
-      const basePlan = texture(layer.texture, `Layer ${layer.id}`, target, layer.height, 0, true);
+      const basePlan = texture(layer.texture, `Layer ${layer.id}`, target, layer.height, layer.width || 0, true);
       dense(layer.texture, layer.height, `Layer ${layer.id}`, target);
       const top = layer.offsetY;
       if (layer.texture && 13 - top > MAX_GLYPH) add('error', `Layer ${layer.id}: liegt zu weit unten (offset y ${top}), der Ascent wäre größer als 256.`, target);
       let splitImages = basePlan ? 1 : 0;
       for (const state of layer.states) {
         if (!M.NAME_RE.test(state.name || '')) add('error', `Layer ${layer.id}: State-Name „${state.name}“ ist ungültig.`, target);
-        const statePlan = texture(state.texture, `Layer ${layer.id}, State ${state.name}`, target, layer.height, 0, true);
+        const statePlan = texture(state.texture, `Layer ${layer.id}, State ${state.name}`, target, layer.height, layer.width || 0, true);
         if (state.texture && (basePlan || statePlan) && !sameGrid(basePlan, statePlan)) {
           add('error', `Layer ${layer.id}, State ${state.name}: Basis- und State-Textur müssen gleich groß sein, wenn eine davon geteilt wird.`, target);
         }
@@ -81,7 +81,7 @@ TCA.validate = (() => {
             (o.assets || []).forEach(a => texture(a, `State ${state.name}, Kachel`, ptarget));
           } else if (o.texture) {
             const a = TCA.tiling.plan(part.texture, part.height);
-            const b = texture(o.texture, `State ${state.name}, Teil ${M.partName(layer, part)}`, ptarget, part.height, 0, true);
+            const b = texture(o.texture, `State ${state.name}, Teil ${M.partName(layer, part)}`, ptarget, part.height, part.width || 0, true);
             if ((a || b) && !sameGrid(a, b)) add('error', `State ${state.name}: Teil ${M.partName(layer, part)} und seine State-Textur müssen gleich groß sein, wenn eine davon geteilt wird.`, ptarget);
           }
         }
@@ -107,7 +107,7 @@ TCA.validate = (() => {
         if (partIds.has(id)) add('error', `Teil-ID ${id} ist in ${layer.id} doppelt.`, ptarget);
         partIds.add(id);
         if (!part.texture) add('error', `Teil in ${layer.id} hat keine Textur.`, ptarget);
-        if (texture(part.texture, `Teil ${id}`, ptarget, part.height, 0, true)) splitImages++;
+        if (texture(part.texture, `Teil ${id}`, ptarget, part.height, part.width || 0, true)) splitImages++;
         dense(part.texture, part.height, `Teil ${id}`, ptarget);
       });
       if (splitImages > 1) add('error', `Layer ${layer.id} enthält ${splitImages} geteilte Bilder (Kacheln oder Texturen über 256 px); erlaubt ist eins pro Layer, weil die Kacheln gleich heißen. Lege die übrigen in eigene Layer.`, target);
@@ -124,11 +124,11 @@ TCA.validate = (() => {
         if (span > 1 && M.coveredSlots(slot, screen.rows).length !== span - 1) add('error', `Slot ${slot.slot}: der Button über ${slot.spanX} × ${slot.spanY} Slots ragt über den Rand des Containers.`, starget);
         if (covered.has(slot.slot)) add('error', `Slot ${slot.slot} liegt unter dem breiten Button von Slot ${covered.get(slot.slot)}; einer von beiden muss weg.`, starget);
         if (span > 1 && slot.action.type === 'none') add('info', `Slot ${slot.slot}: der Button deckt ${span} Slots ab, hat aber keine Aktion; nur Slot ${slot.slot} wird exportiert.`, starget);
-        texture(slot.button, `Slot ${slot.slot} (Button)`, starget, slot.buttonHeight);
+        texture(slot.button, `Slot ${slot.slot} (Button)`, starget, slot.buttonHeight, slot.buttonWidth || 0);
         checkItem(project, slot.item, `Slot ${slot.slot}`, starget, add);
         for (const state of slot.states) {
           if (!M.NAME_RE.test(state.name || '')) add('error', `Slot ${slot.slot}: State-Name „${state.name}“ ist ungültig.`, starget);
-          texture(state.button, `Slot ${slot.slot}, State ${state.name}`, starget, slot.buttonHeight);
+          texture(state.button, `Slot ${slot.slot}, State ${state.name}`, starget, slot.buttonHeight, slot.buttonWidth || 0);
           checkItem(project, state.item, `Slot ${slot.slot}, State ${state.name}`, starget, add);
         }
         if (slot.initialState && !slot.states.some(s => s.name === slot.initialState)) add('error', `Slot ${slot.slot}: Start-State ${slot.initialState} existiert nicht.`, starget);

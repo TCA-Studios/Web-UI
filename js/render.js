@@ -22,12 +22,12 @@ TCA.render = (() => {
       b.bottom = Math.max(b.bottom, y + h);
     };
     for (const layer of screen.layers) {
-      const size = layer.texture ? displaySize(layer.texture, layer.height) : null;
+      const size = layer.texture ? displaySize(layer.texture, layer.height, layer.width) : null;
       if (size) add(layer.offsetX, layer.offsetY, size.w, size.h);
       for (const part of layer.parts) {
         if (part.type === 'tiles') add(layer.offsetX + part.x, layer.offsetY + part.y, part.width, part.height);
         else {
-          const ps = part.texture ? displaySize(part.texture, part.height) : null;
+          const ps = part.texture ? displaySize(part.texture, part.height, part.width) : null;
           if (ps) add(layer.offsetX + part.x, layer.offsetY + part.y, ps.w, ps.h);
         }
       }
@@ -46,12 +46,15 @@ TCA.render = (() => {
     return { w: M.WIDTH + margin.x * 2, h: height + margin.y * 2 };
   }
 
-  /** Displayed size of a texture at a height (0 = PNG height), scaled like the proxy does. */
-  function displaySize(id, height) {
+  /**
+   * Displayed size of a texture at a height (0 = PNG height), scaled like the proxy does. A width above 0 stretches it
+   * (the export writes a stretched copy, see TCA.stretch).
+   */
+  function displaySize(id, height, width = 0) {
     const img = TCA.assets.image(id);
     if (!img) return null;
     const h = height > 0 ? height : img.naturalHeight;
-    return { w: Math.max(1, Math.round(img.naturalWidth * h / img.naturalHeight)), h };
+    return { w: width > 0 ? width : Math.max(1, Math.round(img.naturalWidth * h / img.naturalHeight)), h };
   }
 
   function drawMissing(ctx, x, y, w, h) {
@@ -198,7 +201,7 @@ TCA.render = (() => {
       ctx.globalAlpha = resolved.visible && !layer.editorHidden ? 1 : 0.35;
       const lockable = !layer.locked;
       if (resolved.texture) {
-        const box = drawTexture(ctx, resolved.texture, resolved.offsetX, resolved.offsetY, resolved.height);
+        const box = drawTexture(ctx, resolved.texture, resolved.offsetX, resolved.offsetY, resolved.height, resolved.width);
         if (lockable) hits.push({ type: 'layer', layer, element: layer, rect: box });
       }
       const layerState = M.previewState(layer);
@@ -217,7 +220,7 @@ TCA.render = (() => {
           });
           if (lockable) hits.push({ type: 'part', layer, element: part, rect: { x: resolved.offsetX + part.x, y: resolved.offsetY + part.y, w: totalW, h: totalH } });
         } else {
-          const box = drawTexture(ctx, rp.texture, resolved.offsetX + part.x, resolved.offsetY + part.y, part.height);
+          const box = drawTexture(ctx, rp.texture, resolved.offsetX + part.x, resolved.offsetY + part.y, part.height, part.width || 0);
           if (lockable) hits.push({ type: 'part', layer, element: part, rect: box });
         }
         ctx.globalAlpha = before;
@@ -233,7 +236,7 @@ TCA.render = (() => {
         let rect = { ...frame };
         if (frame.w > 18 || frame.h > 18) spans.push(frame);
         if (rs.button) {
-          const box = drawTexture(ctx, rs.button, sx + rs.offsetX, sy + rs.offsetY, rs.buttonHeight);
+          const box = drawTexture(ctx, rs.button, sx + rs.offsetX, sy + rs.offsetY, rs.buttonHeight, rs.buttonWidth);
           rect = union(rect, box);
         }
         if (rs.item && resolved.visible) items.push({ item: rs.item, x: sx + 1, y: sy + 1, clickable: rs.clickable });

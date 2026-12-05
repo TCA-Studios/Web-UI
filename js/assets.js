@@ -10,6 +10,8 @@ TCA.assets = (() => {
   const packs = [];
   const images = new Map();
   const thumbs = new Map();
+  /** Textures the editor makes itself for the export (stretched copies): id -> { dataUrl, w, h, density }. */
+  const derivedTextures = new Map();
   let designsProvider = () => [];
   let onLoaded = () => {};
   let ids = [];
@@ -92,6 +94,7 @@ TCA.assets = (() => {
   /** Texture pixels per GUI pixel of a texture: the density of its pack, 1 for own designs. */
   function density(id) {
     const src = source(id);
+    if (src && src.origin === 'derived') return src.entry.density || 1;
     return src && src.origin === 'pack' ? src.pack.density || 1 : 1;
   }
 
@@ -126,6 +129,8 @@ TCA.assets = (() => {
     if (!id) return null;
     const design = designsProvider().find(d => d.id === id);
     if (design) return { origin: 'design', design };
+    const entry = derivedTextures.get(id);
+    if (entry) return { origin: 'derived', entry };
     for (let i = packs.length - 1; i >= 0; i--) {
       const blob = packs[i].textures.get(id);
       if (blob) return { origin: 'pack', pack: packs[i], blob };
@@ -139,7 +144,7 @@ TCA.assets = (() => {
     if (thumbs.has(id)) return thumbs.get(id);
     const src = source(id);
     if (!src) return null;
-    const value = src.origin === 'design' ? src.design.dataUrl : URL.createObjectURL(src.blob);
+    const value = src.origin === 'design' ? src.design.dataUrl : src.origin === 'derived' ? src.entry.dataUrl : URL.createObjectURL(src.blob);
     thumbs.set(id, value);
     return value;
   }
@@ -186,8 +191,18 @@ TCA.assets = (() => {
 
   function size(id) {
     const img = image(id);
-    return img ? { w: img.naturalWidth, h: img.naturalHeight } : null;
+    if (img) return { w: img.naturalWidth, h: img.naturalHeight };
+    const entry = derivedTextures.get(id);
+    return entry ? { w: entry.w, h: entry.h } : null;
   }
+
+  /** Registers a texture made by the editor (not listed in the library, not saved). */
+  function addDerived(id, dataUrl, w, h, density = 1) {
+    invalidate(id);
+    derivedTextures.set(id, { dataUrl, w, h, density });
+  }
+
+  const derived = id => derivedTextures.get(id) || null;
 
   function list(filter = '', sourceFilter = 'all') {
     const designIds = new Set(designsProvider().map(d => d.id));
@@ -217,6 +232,6 @@ TCA.assets = (() => {
     setDesignsProvider(fn) { designsProvider = fn; },
     setOnLoaded(fn) { onLoaded = fn; },
     idFromPath, readZip, readFolder, addPack, removePack, movePack, rebuild,
-    source, has, url, image, load, invalidate, size, list, serializePacks, restorePacks, setDensity, density, guiSize, defaultHeight
+    source, has, url, image, load, invalidate, size, addDerived, derived, list, serializePacks, restorePacks, setDensity, density, guiSize, defaultHeight
   };
 })();

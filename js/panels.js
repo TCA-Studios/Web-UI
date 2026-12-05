@@ -127,13 +127,13 @@ TCA.panels = (() => {
    * container alone (17 px head, the rows, up to 7 px foot) or the container with the player inventory below it.
    */
   function fitContainer(screen, layer) {
-    let size = TCA.render.displaySize(layer.texture, layer.height);
+    let size = TCA.render.displaySize(layer.texture, layer.height, layer.width);
     if (!size) { app().toast('Die Textur ist noch nicht geladen.', true); return; }
     const factor = [2, 3, 4].find(k => Math.abs(size.w - k * M.WIDTH) <= 2) || 1;
     let scaled = '';
     if (factor > 1) {
       size = { w: M.WIDTH, h: Math.round(size.h / factor) };
-      change(() => { layer.height = size.h; layer.offsetX = 0; layer.offsetY = 0; }, true);
+      change(() => { layer.height = size.h; layer.width = 0; layer.offsetX = 0; layer.offsetY = 0; }, true);
       scaled = ` Die Textur war ${factor}× so breit wie der Container (${factor}× Pixeldichte) und hat jetzt Höhe ${size.h}` +
         (TCA.assets.density(layer.texture) === 1 ? '; stell das Pack im Pack-Dialog auf ' + factor + '×, dann passen auch neue Elemente.' : '.');
     }
@@ -163,6 +163,20 @@ TCA.panels = (() => {
     return h('span', {},
       `0 = Höhe der PNG. Die Textur hat ${d}× Pixeldichte, im GUI ist sie ${gui.h} px hoch. `,
       h('button', { class: 'small', text: `Höhe ${gui.h}`, onclick: () => change(() => set(gui.h), true) }));
+  }
+
+  /**
+   * Width field of a texture element: 0 follows the height (aspect ratio), anything else stretches the texture; the
+   * export then writes a stretched copy because Minecraft scales glyphs by height only.
+   */
+  function widthRow(id, height, width, set) {
+    const natural = TCA.stretch.naturalWidth(id, height);
+    const field = number(width || 0, v => change(() => set(v), true), { min: 0, max: 1024 });
+    if (!width) return row('Breite', field, `0 = folgt der Höhe${natural ? ` (jetzt ${natural} px)` : ''}. Nur die Breite ändern: Griff rechts/links an der Fläche.`);
+    const h0 = height > 0 ? height : TCA.assets.size(id)?.h || height;
+    return row('Breite', field, h('span', {},
+      TCA.stretch.isStretched(id, width, height) ? `Gestreckt: der Export schreibt die Kopie ${id}_${width}x${h0}. ` : '',
+      h('button', { class: 'small', text: 'Seitenverhältnis', title: 'Breite wieder aus der Höhe berechnen', onclick: () => change(() => set(0), true) })));
   }
 
   /** Button that opens a texture in the design tab (a pack texture becomes an own design with the same id). */
@@ -318,11 +332,12 @@ TCA.panels = (() => {
       row('Textur', asset(layer.texture, v => change(() => { layer.texture = v; if (!layer.height) layer.height = TCA.assets.defaultHeight(v); }, true)), sizeInfo(layer.texture, layer.height)),
       row('Offset', pair(number(layer.offsetX, v => change(() => { layer.offsetX = v; })), number(layer.offsetY, v => change(() => { layer.offsetY = v; })))),
       row('Höhe', number(layer.height, v => change(() => { layer.height = v; }, true), { min: 0, max: 512 }), heightHint(layer.texture, layer.height, v => { layer.height = v; })),
+      layer.texture ? widthRow(layer.texture, layer.height, layer.width, v => { layer.width = v; }) : null,
       row('Sichtbar', check(layer.visible, v => change(() => { layer.visible = v; }), 'beim Öffnen sichtbar')),
       h('div', { class: 'button-row' },
         layer.texture ? h('button', {
           text: 'An Container ausrichten', title: 'Offset 0, 0 und Breite des Containers (176 px)',
-          onclick: () => change(() => { layer.offsetX = 0; layer.offsetY = 0; layer.height = size && size.w !== 176 ? Math.round(size.h * 176 / size.w) : 0; }, true)
+          onclick: () => change(() => { layer.offsetX = 0; layer.offsetY = 0; layer.width = 0; layer.height = size && size.w !== 176 ? Math.round(size.h * 176 / size.w) : 0; }, true)
         }) : null,
         layer.texture ? h('button', {
           text: 'Container an Textur anpassen', title: 'Reihen und Spielerinventar so wählen, dass der Vanilla-Container zur Textur passt',
@@ -449,7 +464,8 @@ TCA.panels = (() => {
         h('button', { class: 'icon', text: '×', title: 'Leeren', onclick: () => change(() => { slot.item = ''; }, true) })
       ), 'Custom Item des Projekts, Item eines Plugins oder minecraft:<name>.'),
       row('Button', asset(slot.button, v => change(() => { slot.button = v; }, true)), sizeInfo(slot.button)),
-      row('Höhe', number(slot.buttonHeight, v => change(() => { slot.buttonHeight = v; }), { min: 1, max: 256 }), 'Dargestellte Höhe des Buttons (Standard 18). Auf der Fläche: Ecke unten rechts ziehen.'),
+      row('Höhe', number(slot.buttonHeight, v => change(() => { slot.buttonHeight = v; }), { min: 1, max: 256 }), 'Dargestellte Höhe des Buttons (Standard 18). Auf der Fläche: Ecke unten rechts ziehen, Griff unten = nur Höhe.'),
+      slot.button ? widthRow(slot.button, slot.buttonHeight, slot.buttonWidth, v => { slot.buttonWidth = v; }) : null,
       row('Größe in Slots', pair(number(slot.spanX || 1, v => setSpan(v, slot.spanY || 1), { min: 1, max: 9 }), number(slot.spanY || 1, v => setSpan(slot.spanX || 1, v), { min: 1, max: 6 }), ['Breite', 'Höhe']),
         (slot.spanX || 1) * (slot.spanY || 1) > 1 ? `Mehrteiliger Button: auch Slot ${M.coveredSlots(slot, screen.rows).join(', ')} lösen die Aktion aus.` : 'Mehr als 1: der Button deckt Nachbar-Slots ab, die alle klickbar sind.'),
       row('Feinjustierung', pair(number(slot.offsetX, v => change(() => { slot.offsetX = v; })), number(slot.offsetY, v => change(() => { slot.offsetY = v; }))), 'Abstand der Grafik zum Slot (buttonOffset). Ziehen auf der Fläche setzt ihn und die Klick-Slots selbst.'),
@@ -551,6 +567,7 @@ TCA.panels = (() => {
       row('Textur', asset(part.texture, v => change(() => { part.texture = v; if (!part.height) part.height = TCA.assets.defaultHeight(v); }, true), { clearable: false }), sizeInfo(part.texture, part.height)),
       row('Position', pair(number(part.x, v => change(() => { part.x = v; })), number(part.y, v => change(() => { part.y = v; }))), 'Relativ zum Offset des Layers.'),
       row('Höhe', number(part.height, v => change(() => { part.height = v; }, true), { min: 0, max: 512 }), '0 = Höhe der PNG.'),
+      widthRow(part.texture, part.height, part.width, v => { part.width = v; }),
       row('Sichtbar', check(part.visible, v => change(() => { part.visible = v; }), 'im Basis-State sichtbar')),
       h('div', { class: 'button-row' },
         editButton(part.texture),
