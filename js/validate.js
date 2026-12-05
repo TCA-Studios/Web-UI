@@ -13,6 +13,7 @@ TCA.validate = (() => {
     const out = [];
     const add = (severity, message, target, fix) => out.push({ severity, message, target, fix });
     const assetIds = new Set(TCA.assets.ids);
+    if (screen.hidePlayerInventory) add('info', 'Spielerinventar aus: im Spiel verschwinden nur die Items (hidePlayerInventory). Raster und „Inventar“ zeichnet der Client weiter; deck sie mit einer Textur ab (176 × 97 px unter dem Container).', { type: 'screen' });
 
     if (!M.ASSET_RE.test(screen.id)) add('error', `Screen-ID „${screen.id}“ muss die Form namespace:pfad haben (Kleinbuchstaben, Ziffern, _ . - /).`, { type: 'screen' });
     if (!M.KOTLIN_ID_RE.test(M.screenClass(screen))) add('error', `Klassenname „${M.screenClass(screen)}“ ist kein gültiger Kotlin-Name.`, { type: 'screen' });

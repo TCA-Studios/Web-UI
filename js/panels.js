@@ -127,9 +127,17 @@ TCA.panels = (() => {
    * container alone (17 px head, the rows, up to 7 px foot) or the container with the player inventory below it.
    */
   function fitContainer(screen, layer) {
-    const size = TCA.render.displaySize(layer.texture, layer.height);
+    let size = TCA.render.displaySize(layer.texture, layer.height);
     if (!size) { app().toast('Die Textur ist noch nicht geladen.', true); return; }
-    const bottom = Math.max(0, layer.offsetY) + size.h;
+    const factor = [2, 3, 4].find(k => Math.abs(size.w - k * M.WIDTH) <= 2) || 1;
+    let scaled = '';
+    if (factor > 1) {
+      size = { w: M.WIDTH, h: Math.round(size.h / factor) };
+      change(() => { layer.height = size.h; layer.offsetX = 0; layer.offsetY = 0; }, true);
+      scaled = ` Die Textur war ${factor}× so breit wie der Container (${factor}× Pixeldichte) und hat jetzt Höhe ${size.h}` +
+        (TCA.assets.density(layer.texture) === 1 ? '; stell das Pack im Pack-Dialog auf ' + factor + '×, dann passen auch neue Elemente.' : '.');
+    }
+    const bottom = layer.offsetY + size.h;
     let best = null;
     for (let rows = 1; rows <= 6; rows++) {
       const top = 17 + rows * 18;
@@ -139,16 +147,9 @@ TCA.panels = (() => {
         if (!best || miss < best.miss) best = { rows, inventory, miss };
       }
     }
-    const view = app().state.view;
-    change(() => { screen.rows = best.rows; }, true);
-    if (view.inventory !== best.inventory) {
-      view.inventory = best.inventory;
-      const box = document.getElementById('viewInventory');
-      if (box) box.checked = best.inventory;
-    }
-    app().requestRender();
-    app().toast(`Container: ${best.rows} Reihen${best.inventory ? ' mit' : ' ohne'} Spielerinventar` +
-      (best.miss ? ` (weicht um ${best.miss} px ab).` : ', passt genau.'));
+    change(() => { screen.rows = best.rows; screen.hidePlayerInventory = !best.inventory; }, true);
+    app().toast(`Container: ${best.rows} Reihen${best.inventory ? ' mit' : ' ohne'} Spielerinventar${best.inventory ? '' : ' (hidePlayerInventory)'}` +
+      (best.miss ? ` (weicht um ${best.miss} px ab).` : ', passt genau.') + scaled);
   }
 
   /**

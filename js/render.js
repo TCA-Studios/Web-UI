@@ -185,7 +185,8 @@ TCA.render = (() => {
     const rows = screen.rows;
     const height = M.containerHeight(rows);
     const hits = [];
-    if (view.vanilla) drawVanilla(ctx, rows, view.inventory);
+    const inventory = !screen.hidePlayerInventory;
+    if (view.vanilla) drawVanilla(ctx, rows, inventory);
 
     const items = [];
     const spans = [];
@@ -248,7 +249,7 @@ TCA.render = (() => {
     }
 
     if (screen.titleKey) TCA.font.draw(ctx, screen.titlePreview || screen.titleKey, 8, 6, { color: '#404040' });
-    if (view.inventory && view.vanilla) TCA.font.draw(ctx, 'Inventory', 8, height - 94, { color: '#404040' });
+    if (inventory && view.vanilla) TCA.font.draw(ctx, 'Inventory', 8, height - 94, { color: '#404040' });
     if (view.items) for (const entry of items) drawItem(ctx, project, entry.item, entry.x, entry.y);
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);

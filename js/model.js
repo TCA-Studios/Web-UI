@@ -114,7 +114,7 @@ TCA.model = (() => {
     const background = newLayer('background', 'BACKGROUND', 0);
     const content = newLayer('content', 'CONTENT', 0);
     return {
-      uid: uid(), id, className: '', packageName: 'de.example.plugin.screen', rows: 3,
+      uid: uid(), id, className: '', packageName: 'de.example.plugin.screen', rows: 3, hidePlayerInventory: false,
       titleKey: '', titlePreview: '', layers: [background, content]
     };
   }

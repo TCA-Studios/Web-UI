@@ -291,7 +291,7 @@ TCA.app = (() => {
     $('rowsSelect').value = String(screen().rows);
     $('zoomSelect').value = String(state.view.zoom);
     $('viewVanilla').checked = state.view.vanilla;
-    $('viewInventory').checked = state.view.inventory;
+    $('viewInventory').checked = !screen().hidePlayerInventory;
     $('viewGrid').checked = state.view.grid;
     $('viewItems').checked = state.view.items;
     $('dropMode').value = state.view.dropMode;
@@ -302,7 +302,7 @@ TCA.app = (() => {
     $('zoomSelect').addEventListener('change', e => { state.view.zoom = Number(e.target.value); requestRender(); scheduleSave(); });
     const toggle = (id, key) => $(id).addEventListener('change', e => { state.view[key] = e.target.checked; requestRender(); scheduleSave(); });
     toggle('viewVanilla', 'vanilla');
-    toggle('viewInventory', 'inventory');
+    $('viewInventory').addEventListener('change', e => commit(() => { screen().hidePlayerInventory = !e.target.checked; }));
     toggle('viewGrid', 'grid');
     toggle('viewItems', 'items');
     $('dropMode').addEventListener('change', e => { state.view.dropMode = e.target.value; scheduleSave(); });

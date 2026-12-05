@@ -95,6 +95,7 @@ TCA.codegen = (() => {
   function screenFile(project, screen) {
     const ctx = new Context(project, screen);
     const body = [`rows = ${screen.rows}`];
+    if (screen.hidePlayerInventory) body.push('hidePlayerInventory = true');
     if (screen.titleKey) body.push(`title(${str(screen.titleKey)})`);
 
     const layers = screen.layers.filter(l => !isEmpty(l));
