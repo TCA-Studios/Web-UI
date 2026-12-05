@@ -487,6 +487,7 @@ TCA.panels = (() => {
           h('button', { class: 'icon danger-text', text: '×', onclick: () => change(() => { slot.states.splice(index, 1); if (slot.initialState === state.name) slot.initialState = ''; if (slot.previewState === state.name) slot.previewState = ''; }, true) })),
         row('Item', text(state.item, v => change(() => { state.item = v; }), { list: 'itemIds', placeholder: 'wie Basis' })),
         row('Button', asset(state.button, v => change(() => { state.button = v; }, true), { placeholder: 'wie Basis' })),
+        state.button ? h('div', { class: 'button-row' }, editButton(state.button)) : null,
         row('Klicks', choice(state.clickable || 'inherit', [['inherit', 'wie Basis'], ['true', 'klickbar'], ['false', 'gesperrt']], v => change(() => { state.clickable = v; })))
       ));
     });
@@ -497,6 +498,7 @@ TCA.panels = (() => {
       row('Start-State', choice(slot.initialState, stateOptions(slot), v => change(() => { slot.initialState = v; }))),
       row('Vorschau', choice(slot.previewState, [['', '— Start-State —'], ...slot.states.map(s => [s.name, s.name])], v => { slot.previewState = v; app().changed({ inspector: false }); })),
       h('div', { class: 'button-row' },
+        editButton(slot.button),
         h('button', { text: 'Duplizieren', onclick: duplicateSelected }),
         h('button', { class: 'danger-text', text: 'Löschen', onclick: removeSelected }))
     );
